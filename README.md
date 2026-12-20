@@ -44,7 +44,7 @@ dotnet fsharplint lint --lint-config fsharplint.json Fowo.slnx
 dotnet test
 ```
 
-The build treats compiler warnings as errors. Fantomas checks F# formatting. FSharpLint checks the rules in `fsharplint.json`, which keeps the default rules and turns off three suggestions that do not fit this project. All checks pass. GitHub Actions runs them on every push to any branch.
+The build treats compiler warnings as errors. Fantomas checks F# formatting. FSharpLint checks the rules in `fsharplint.json`, which keeps the default rules and turns off four suggestions that do not fit this project. All checks pass. GitHub Actions runs them on every push to any branch.
 
 To fix formatting, run `dotnet fantomas src tests`.
 
