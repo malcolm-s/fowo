@@ -115,8 +115,7 @@ module Read =
         }
 
     /// The home page data, or the database state when it is not ready.
-    let getHome (dbPath: string) : PageData<DatasetInfo> =
-        withDb dbPath (fun conn -> readDatasetInfo conn)
+    let getHome (dbPath: string) : PageData<DatasetInfo> = withDb dbPath readDatasetInfo
 
     let private commonNameEntries (conn: SqliteConnection) (taxonId: int64) =
         let entries = ResizeArray<CommonNameEntry>()

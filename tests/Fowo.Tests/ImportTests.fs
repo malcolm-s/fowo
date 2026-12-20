@@ -28,7 +28,7 @@ let ``The fixture imports with the expected counts`` () =
             summary.Warnings
         )
 
-        Assert.Matches(new Regex(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$"), summary.ImportedAt)
+        Assert.Matches(Regex(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$"), summary.ImportedAt)
 
         let text = Importer.formatSummary summary
         assertContains "Imported tiny-plants.zip into" text

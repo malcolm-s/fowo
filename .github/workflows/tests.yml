@@ -15,4 +15,5 @@ jobs:
           global-json-file: global.json
       - run: dotnet tool restore
       - run: dotnet fantomas --check src tests
+      - run: dotnet fsharplint lint --lint-config fsharplint.json Fowo.slnx
       - run: dotnet test Fowo.slnx
