@@ -53,14 +53,21 @@ module Importer =
 
     let private forEachRow (zip: ZipArchive) (spec: TableSpec) (onRow: int -> string[] -> unit) =
         let entry = zip.GetEntry(spec.Location)
+
         if isNull entry then
             fail (sprintf "%s: the data file was not found in the archive." spec.Location)
+
         let settings = spec.Settings
+
         let options =
             CsvReaderOptions(
                 Separator = Nullable settings.Delimiter,
                 Quote = (settings.Quote |> Option.defaultValue '"'),
-                Mode = (if settings.Quote.IsSome then CsvMode.Rfc4180 else CsvMode.NoEscape),
+                Mode =
+                    (if settings.Quote.IsSome then
+                         CsvMode.Rfc4180
+                     else
+                         CsvMode.NoEscape),
                 HasHeader = false,
                 SkipLines = settings.IgnoreHeaderLines,
                 SkipEmptyLines = true,
@@ -70,32 +77,66 @@ module Importer =
                 FieldCountMismatch = CsvFieldCountHandling.Allow,
                 IncludeValuesInExceptions = false
             )
+
         try
             use stream = entry.Open()
             use sr = new StreamReader(stream, settings.Encoding, true, 65536)
             use csv = CsvReader.Create(sr, options, true)
+
             while csv.Read() do
                 let row = csv.Current
                 let rowNumber = int row.RowNumber
+
                 if row.FieldCount <= spec.MaxIndex then
-                    fail (sprintf "%s row %d: expected at least %d columns but found %d." spec.Location rowNumber (spec.MaxIndex + 1) row.FieldCount)
+                    fail (
+                        sprintf
+                            "%s row %d: expected at least %d columns but found %d."
+                            spec.Location
+                            rowNumber
+                            (spec.MaxIndex + 1)
+                            row.FieldCount
+                    )
+
                 onRow rowNumber (row.ToArray())
         with
-        | ImportFailure _ -> reraise()
+        | ImportFailure _ -> reraise ()
         | :? CsvFormatException as ex ->
-            let line = if ex.LineNumber > 0L then ex.LineNumber else ex.RecordNumber
-            fail (sprintf "%s line %d: the row is not valid delimited text. %s" spec.Location line (Text.collapseWhitespace ex.Message))
+            let line =
+                if ex.LineNumber > 0L then
+                    ex.LineNumber
+                else
+                    ex.RecordNumber
+
+            fail (
+                sprintf
+                    "%s line %d: the row is not valid delimited text. %s"
+                    spec.Location
+                    line
+                    (Text.collapseWhitespace ex.Message)
+            )
         | :? DecoderFallbackException ->
             fail (sprintf "%s: the file is not valid %s text." spec.Location settings.EncodingName)
         | :? IOException as ex ->
             fail (sprintf "%s: the file could not be read. %s" spec.Location (Text.collapseWhitespace ex.Message))
 
     let private recognizedCoreTerms =
-        set [
-            "taxonID"; "scientificName"; "scientificNameAuthorship"; "taxonRank"; "taxonomicStatus"
-            "acceptedNameUsageID"; "acceptedNameUsage"; "kingdom"; "phylum"; "class"; "order"
-            "family"; "genus"; "vernacularName"
-        ]
+        set
+            [
+                "taxonID"
+                "scientificName"
+                "scientificNameAuthorship"
+                "taxonRank"
+                "taxonomicStatus"
+                "acceptedNameUsageID"
+                "acceptedNameUsage"
+                "kingdom"
+                "phylum"
+                "class"
+                "order"
+                "family"
+                "genus"
+                "vernacularName"
+            ]
 
     /// Write all rows inside the open transaction. The caller commits or rolls back.
     let private finishImportIntoTransaction
@@ -105,14 +146,20 @@ module Importer =
         (conn: SqliteConnection)
         (tx: SqliteTransaction)
         (archiveDisplay: string)
-        (databasePath: string) : ImportSummary =
+        (databasePath: string)
+        : ImportSummary =
 
         let warningExamples = ResizeArray<string>()
         let mutable warningCount = 0
+
         let addWarning (message: string) =
             warningCount <- warningCount + 1
-            if warningExamples.Count < 10 then warningExamples.Add(message)
-        for w in metadataRead.Warnings do addWarning w
+
+            if warningExamples.Count < 10 then
+                warningExamples.Add(message)
+
+        for w in metadataRead.Warnings do
+            addWarning w
 
         let exec (sql: string) =
             use cmd = makeCmd conn tx sql
@@ -120,29 +167,47 @@ module Importer =
 
         // Schema.
         exec Schema.metaTable
+
         let existingVersion =
             use cmd = makeCmd conn tx "SELECT value FROM meta WHERE key = @key"
             cmd.Parameters.AddWithValue("@key", box "schema_version") |> ignore
+
             match cmd.ExecuteScalar() with
             | :? string as v -> Some v
             | _ -> None
+
         let sameVersion = existingVersion = Some Schema.versionText
+
         if not sameVersion then
-            for sql in Schema.dropTables do exec sql
+            for sql in Schema.dropTables do
+                exec sql
+
             exec "DELETE FROM meta WHERE key = 'schema_version'"
-        for sql in Schema.createTables do exec sql
+
+        for sql in Schema.createTables do
+            exec sql
+
         if sameVersion then
             exec "DELETE FROM taxon_facts"
             exec "DELETE FROM vernacular_names"
             exec "DELETE FROM taxa"
             exec "DELETE FROM dataset"
-        use versionCmd = makeCmd conn tx "INSERT INTO meta (key, value) VALUES ('schema_version', @v) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+
+        use versionCmd =
+            makeCmd
+                conn
+                tx
+                "INSERT INTO meta (key, value) VALUES ('schema_version', @v) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+
         versionCmd.Parameters.AddWithValue("@v", box Schema.versionText) |> ignore
         versionCmd.ExecuteNonQuery() |> ignore
 
         // Prepared statements.
         let insertTaxonCmd =
-            makeCmd conn tx """
+            makeCmd
+                conn
+                tx
+                """
                 INSERT INTO taxa (
                     id, core_key, page_key, url_key, scientific_name, authorship,
                     taxon_rank, taxon_status, accepted_id, accepted_literal,
@@ -155,32 +220,69 @@ module Importer =
                     @name_folded, @search_text
                 )
             """
-        addParams insertTaxonCmd [
-            "@id"; "@core_key"; "@page_key"; "@url_key"; "@scientific_name"; "@authorship"
-            "@taxon_rank"; "@taxon_status"; "@accepted_id"; "@accepted_literal"
-            "@kingdom"; "@phylum"; "@class_name"; "@taxon_order"; "@family"; "@genus"
-            "@name_folded"; "@search_text"
-        ]
+
+        addParams
+            insertTaxonCmd
+            [
+                "@id"
+                "@core_key"
+                "@page_key"
+                "@url_key"
+                "@scientific_name"
+                "@authorship"
+                "@taxon_rank"
+                "@taxon_status"
+                "@accepted_id"
+                "@accepted_literal"
+                "@kingdom"
+                "@phylum"
+                "@class_name"
+                "@taxon_order"
+                "@family"
+                "@genus"
+                "@name_folded"
+                "@search_text"
+            ]
+
         insertTaxonCmd.Prepare()
 
         let updateSearchCmd =
             makeCmd conn tx "UPDATE taxa SET search_text = search_text || char(10) || @folded WHERE id = @id"
+
         addParams updateSearchCmd [ "@folded"; "@id" ]
         updateSearchCmd.Prepare()
 
         let insertVernCmd =
-            makeCmd conn tx """
+            makeCmd
+                conn
+                tx
+                """
                 INSERT INTO vernacular_names (taxon_id, display_name, folded_name, language, country, sort_order)
                 VALUES (@taxon_id, @display_name, @folded_name, @language, @country, @sort_order)
             """
-        addParams insertVernCmd [ "@taxon_id"; "@display_name"; "@folded_name"; "@language"; "@country"; "@sort_order" ]
+
+        addParams
+            insertVernCmd
+            [
+                "@taxon_id"
+                "@display_name"
+                "@folded_name"
+                "@language"
+                "@country"
+                "@sort_order"
+            ]
+
         insertVernCmd.Prepare()
 
         let insertFactCmd =
-            makeCmd conn tx """
+            makeCmd
+                conn
+                tx
+                """
                 INSERT INTO taxon_facts (taxon_id, section, row_num, field_label, value)
                 VALUES (@taxon_id, @section, @row_num, @field_label, @value)
             """
+
         addParams insertFactCmd [ "@taxon_id"; "@section"; "@row_num"; "@field_label"; "@value" ]
         insertFactCmd.Prepare()
 
@@ -193,6 +295,7 @@ module Importer =
                 match counts.TryGetValue key with
                 | true, n -> n
                 | _ -> 0
+
             counts[key] <- n + 1
             n
 
@@ -201,6 +304,7 @@ module Importer =
 
         let addCommonName (taxonId: int) (name: string) (language: string option) (country: string option) =
             let display = Text.trim name
+
             if display <> "" then
                 let folded = Text.fold display
                 let sortOrder = nextNumber nextSortOrder taxonId
@@ -211,6 +315,7 @@ module Importer =
                 insertVernCmd.Parameters["@country"].Value <- optObj country
                 insertVernCmd.Parameters["@sort_order"].Value <- box sortOrder
                 insertVernCmd.ExecuteNonQuery() |> ignore
+
                 if seenCommon.Add((taxonId, folded)) then
                     updateSearchCmd.Parameters["@folded"].Value <- box folded
                     updateSearchCmd.Parameters["@id"].Value <- box taxonId
@@ -233,27 +338,38 @@ module Importer =
 
         let parseCoreRow (rowNumber: int) (row: string[]) =
             let coreKey = Text.trim row[core.KeyIndex]
+
             if coreKey = "" then
                 fail (sprintf "%s row %d: the core ID is empty." core.Location rowNumber)
+
             let values =
                 core.Fields
                 |> List.choose (fun f -> fieldValue row f |> Option.map (fun v -> f, v))
-            let first term = values |> List.tryPick (fun (f, v) -> if f.TermLocal = term then Some v else None)
+
+            let first term =
+                values
+                |> List.tryPick (fun (f, v) -> if f.TermLocal = term then Some v else None)
+
             let scientific = first "scientificName" |> Option.defaultValue ""
+
             if scientific = "" then
                 fail (sprintf "%s row %d: scientificName is empty." core.Location rowNumber)
+
             match coreSeen.TryGetValue(coreKey) with
             | true, firstRow ->
                 fail (sprintf "%s: duplicate core key '%s' at rows %d and %d." core.Location coreKey firstRow rowNumber)
             | _ -> ()
+
             let pageKey =
                 match first "taxonID" with
                 | Some v -> v
                 | None -> coreKey
+
             match pageSeen.TryGetValue(pageKey) with
             | true, firstRow ->
                 fail (sprintf "%s: duplicate page key '%s' at rows %d and %d." core.Location pageKey firstRow rowNumber)
             | _ -> ()
+
             let urlKey = Text.urlKey pageKey
             let authorship = first "scientificNameAuthorship"
             let rank = first "taxonRank"
@@ -304,74 +420,110 @@ module Importer =
                     insertFact taxonId "Taxon" 0 field.Label value
 
         forEachRow zip core parseCoreRow
+
         if coreRows = 0 then
             fail (sprintf "%s: the archive has no taxa." core.Location)
 
         // Extensions.
         let mutable extensionRowsStored = 0
+
         for ext in spec.Extensions do
             let section = Meta.sectionHeading ext.RowTypeLocal
             let isVernacular = ext.RowTypeLocal = "VernacularName"
             let mutable dataRows = 0
+
             forEachRow zip ext (fun rowNumber row ->
                 dataRows <- dataRows + 1
                 let coreKey = Text.trim row[ext.KeyIndex]
+
                 if coreKey = "" then
                     addWarning (sprintf "%s row %d: the core ID is empty; the row was skipped." ext.Location rowNumber)
                 else
                     match coreKeys.TryGetValue(coreKey) with
                     | false, _ ->
-                        addWarning (sprintf "%s row %d: core ID '%s' is not in the core; the row was skipped." ext.Location rowNumber coreKey)
+                        addWarning (
+                            sprintf
+                                "%s row %d: core ID '%s' is not in the core; the row was skipped."
+                                ext.Location
+                                rowNumber
+                                coreKey
+                        )
                     | true, (taxonId, _) ->
                         let values =
                             ext.Fields
                             |> List.choose (fun f ->
-                                if f.Index = Some ext.KeyIndex then None
-                                else fieldValue row f |> Option.map (fun v -> f, v))
+                                if f.Index = Some ext.KeyIndex then
+                                    None
+                                else
+                                    fieldValue row f |> Option.map (fun v -> f, v))
+
                         if isVernacular then
-                            let first term = values |> List.tryPick (fun (f, v) -> if f.TermLocal = term then Some v else None)
+                            let first term =
+                                values
+                                |> List.tryPick (fun (f, v) -> if f.TermLocal = term then Some v else None)
+
                             match first "vernacularName" with
                             | Some name ->
                                 let language = first "language"
+
                                 let country =
                                     match first "country" with
                                     | Some c -> Some c
                                     | None -> first "countryCode"
+
                                 addCommonName taxonId name language country
                             | None -> ()
                         elif not values.IsEmpty then
                             let rowNum = nextSectionRow taxonId section
+
                             for (field, value) in values do
                                 insertFact taxonId section rowNum field.Label value
-                        extensionRowsStored <- extensionRowsStored + 1
-            )
-            let hasDeclaredColumns = ext.Fields |> List.exists (fun f -> f.Index.IsSome || f.Default.IsSome)
+
+                        extensionRowsStored <- extensionRowsStored + 1)
+
+            let hasDeclaredColumns =
+                ext.Fields |> List.exists (fun f -> f.Index.IsSome || f.Default.IsSome)
+
             if dataRows = 0 && hasDeclaredColumns then
-                addWarning (sprintf "%s: the extension has no data rows; declared columns were not stored." ext.Location)
+                addWarning (
+                    sprintf "%s: the extension has no data rows; declared columns were not stored." ext.Location
+                )
 
         // Counts and dataset row.
         let scalarInt (sql: string) =
             use cmd = makeCmd conn tx sql
+
             match cmd.ExecuteScalar() with
             | :? int64 as n -> int n
             | :? int as n -> n
             | _ -> 0
+
         let linkedSynonyms =
-            scalarInt """
+            scalarInt
+                """
                 SELECT COUNT(*) FROM taxa a
                 WHERE a.accepted_id IS NOT NULL
                   AND a.accepted_id <> a.page_key
                   AND EXISTS (SELECT 1 FROM taxa b WHERE b.page_key = a.accepted_id)
             """
+
         let commonNames =
             scalarInt "SELECT COUNT(*) FROM (SELECT DISTINCT taxon_id, folded_name FROM vernacular_names)"
+
         let families =
-            scalarInt "SELECT COUNT(*) FROM (SELECT DISTINCT family FROM taxa WHERE family IS NOT NULL AND family <> '')"
-        let importedAt = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+            scalarInt
+                "SELECT COUNT(*) FROM (SELECT DISTINCT family FROM taxa WHERE family IS NOT NULL AND family <> '')"
+
+        let importedAt =
+            DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+
         let title = metadataRead.Metadata.Title |> Option.defaultValue archiveDisplay
 
         let datasetCmd =
-            makeCmd conn tx """
+            makeCmd
+                conn
+                tx
+                """
                 INSERT INTO dataset (
                     id, title, creators, publication_date, rights, source_archive, imported_at,
                     taxa_count, linked_synonyms_count, common_names_count, families_count,
@@ -382,11 +534,24 @@ module Importer =
                     @extension_rows_count, @warning_count
                 )
             """
-        addParams datasetCmd [
-            "@title"; "@creators"; "@publication_date"; "@rights"; "@source_archive"; "@imported_at"
-            "@taxa_count"; "@linked_synonyms_count"; "@common_names_count"; "@families_count"
-            "@extension_rows_count"; "@warning_count"
-        ]
+
+        addParams
+            datasetCmd
+            [
+                "@title"
+                "@creators"
+                "@publication_date"
+                "@rights"
+                "@source_archive"
+                "@imported_at"
+                "@taxa_count"
+                "@linked_synonyms_count"
+                "@common_names_count"
+                "@families_count"
+                "@extension_rows_count"
+                "@warning_count"
+            ]
+
         datasetCmd.Parameters["@title"].Value <- box title
         datasetCmd.Parameters["@creators"].Value <- optObj metadataRead.Metadata.Creators
         datasetCmd.Parameters["@publication_date"].Value <- optObj metadataRead.Metadata.PublicationDate
@@ -414,46 +579,74 @@ module Importer =
         }
 
     let private cleanup (zip: ZipArchive) (conn: SqliteConnection) (tx: SqliteTransaction) =
-        if not (isNull tx) then tx.Dispose()
-        if not (isNull conn) then conn.Dispose()
-        if not (isNull zip) then zip.Dispose()
+        if not (isNull tx) then
+            tx.Dispose()
+
+        if not (isNull conn) then
+            conn.Dispose()
+
+        if not (isNull zip) then
+            zip.Dispose()
 
     /// Import an archive into a database. A failed import leaves the old data unchanged.
     let runImport (archivePath: string) (databasePath: string) : ImportOutcome =
         let archiveDisplay =
-            if String.IsNullOrWhiteSpace archivePath then "" else Path.GetFileName(archivePath)
-        let mutable zip : ZipArchive = null
-        let mutable conn : SqliteConnection = null
-        let mutable tx : SqliteTransaction = null
+            if String.IsNullOrWhiteSpace archivePath then
+                ""
+            else
+                Path.GetFileName(archivePath)
+
+        let mutable zip: ZipArchive = null
+        let mutable conn: SqliteConnection = null
+        let mutable tx: SqliteTransaction = null
+
         let rollback () =
-            if not (isNull tx) then (try tx.Rollback() with _ -> ())
+            if not (isNull tx) then
+                (try
+                    tx.Rollback()
+                 with _ ->
+                     ())
+
         try
             try
                 if String.IsNullOrWhiteSpace archivePath then
                     fail "No archive path was given."
+
                 if not (File.Exists archivePath) then
                     fail (sprintf "Archive file '%s' was not found." archivePath)
+
                 try
                     zip <- ZipFile.OpenRead(archivePath)
                 with
-                | :? InvalidDataException ->
-                    fail (sprintf "'%s' is not a ZIP archive." archivePath)
+                | :? InvalidDataException -> fail (sprintf "'%s' is not a ZIP archive." archivePath)
                 | :? IOException as ex ->
                     fail (sprintf "'%s' could not be read. %s" archivePath (Text.collapseWhitespace ex.Message))
+
                 let spec =
                     match Meta.parse zip with
                     | Ok s -> s
                     | Error e -> fail e
+
                 let metadataRead = Metadata.read zip spec
+
                 if String.IsNullOrWhiteSpace databasePath then
                     fail "No database path was given."
+
                 let fullDbPath = Path.GetFullPath(databasePath)
+
                 try
                     let parent = Path.GetDirectoryName(fullDbPath)
+
                     if not (String.IsNullOrEmpty parent) then
                         Directory.CreateDirectory(parent) |> ignore
                 with ex ->
-                    fail (sprintf "Cannot create the database folder for '%s'. %s" databasePath (Text.collapseWhitespace ex.Message))
+                    fail (
+                        sprintf
+                            "Cannot create the database folder for '%s'. %s"
+                            databasePath
+                            (Text.collapseWhitespace ex.Message)
+                    )
+
                 try
                     conn <- openConnection fullDbPath
                     use busyCmd = conn.CreateCommand()
@@ -467,8 +660,16 @@ module Importer =
                 | :? SqliteException as ex when sqliteBusy ex ->
                     fail "Another import is already running on this database. The database is busy."
                 | :? SqliteException as ex ->
-                    fail (sprintf "The database '%s' could not be opened. %s" databasePath (Text.collapseWhitespace ex.Message))
-                let summary = finishImportIntoTransaction zip spec metadataRead conn tx archiveDisplay databasePath
+                    fail (
+                        sprintf
+                            "The database '%s' could not be opened. %s"
+                            databasePath
+                            (Text.collapseWhitespace ex.Message)
+                    )
+
+                let summary =
+                    finishImportIntoTransaction zip spec metadataRead conn tx archiveDisplay databasePath
+
                 tx.Commit()
                 tx.Dispose()
                 tx <- null
@@ -482,10 +683,10 @@ module Importer =
                 ImportFailed "Another import is already running on this database. The database is busy."
             | :? SqliteException as ex ->
                 rollback ()
-                ImportFailed (sprintf "The database could not be updated. %s" (Text.collapseWhitespace ex.Message))
+                ImportFailed(sprintf "The database could not be updated. %s" (Text.collapseWhitespace ex.Message))
             | ex ->
                 rollback ()
-                ImportFailed (sprintf "The import failed. %s" (Text.collapseWhitespace ex.Message))
+                ImportFailed(sprintf "The import failed. %s" (Text.collapseWhitespace ex.Message))
         finally
             cleanup zip conn tx
 
@@ -498,14 +699,20 @@ module Importer =
         line (sprintf "  Linked synonyms: %d" summary.LinkedSynonyms)
         line (sprintf "  Common names: %d" summary.CommonNames)
         line (sprintf "  Extension rows: %d" summary.ExtensionRows)
+
         if summary.WarningCount > 0 then
             line (sprintf "  Warnings: %d" summary.WarningCount)
+
         line (sprintf "  Imported at: %s UTC" summary.ImportedAt)
+
         if summary.WarningCount > 0 then
             sb.AppendLine() |> ignore
             let shown = summary.Warnings |> List.truncate 5
+
             for warning in shown do
                 line (sprintf "Warning: %s" warning)
+
             if summary.WarningCount > shown.Length then
                 line (sprintf "... and %d more warnings." (summary.WarningCount - shown.Length))
+
         sb.ToString().TrimEnd('\r', '\n') + "\n"

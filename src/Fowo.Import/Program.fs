@@ -25,7 +25,9 @@ type private ParsedCommand =
 let private parseArgs (args: string list) =
     match args with
     | [] -> UsageError "No command was given."
-    | [ "--help" ] | [ "-h" ] | [ "help" ] -> ShowHelp
+    | [ "--help" ]
+    | [ "-h" ]
+    | [ "help" ] -> ShowHelp
     | "import" :: rest ->
         let rec loop (remaining: string list) (archive: string option) (database: string option) =
             match remaining with
@@ -35,22 +37,29 @@ let private parseArgs (args: string list) =
                 | None -> UsageError "The import command needs an archive path."
             | ("--help" | "-h") :: _ -> ShowHelp
             | "--database" :: value :: tail ->
-                if database.IsSome then UsageError "The --database option was given twice."
-                else loop tail archive (Some value)
+                if database.IsSome then
+                    UsageError "The --database option was given twice."
+                else
+                    loop tail archive (Some value)
             | [ "--database" ] -> UsageError "The --database option needs a path."
             | arg :: tail when arg.StartsWith("--database=", StringComparison.Ordinal) ->
                 let value = arg.Substring("--database=".Length)
-                if value = "" then UsageError "The --database option needs a path."
-                elif database.IsSome then UsageError "The --database option was given twice."
-                else loop tail archive (Some value)
+
+                if value = "" then
+                    UsageError "The --database option needs a path."
+                elif database.IsSome then
+                    UsageError "The --database option was given twice."
+                else
+                    loop tail archive (Some value)
             | arg :: _ when arg.StartsWith("-", StringComparison.Ordinal) ->
-                UsageError (sprintf "Unknown option '%s'." arg)
+                UsageError(sprintf "Unknown option '%s'." arg)
             | arg :: tail ->
                 match archive with
-                | Some _ -> UsageError (sprintf "Unexpected argument '%s'." arg)
+                | Some _ -> UsageError(sprintf "Unexpected argument '%s'." arg)
                 | None -> loop tail (Some arg) database
+
         loop rest None None
-    | command :: _ -> UsageError (sprintf "Unknown command '%s'." command)
+    | command :: _ -> UsageError(sprintf "Unknown command '%s'." command)
 
 let run (args: string array) (out: TextWriter) (err: TextWriter) : int =
     match parseArgs (List.ofArray args) with
@@ -77,5 +86,7 @@ let run (args: string array) (out: TextWriter) (err: TextWriter) : int =
 let main args =
     try
         Console.OutputEncoding <- Text.Encoding.UTF8
-    with _ -> ()
+    with _ ->
+        ()
+
     run args Console.Out Console.Error

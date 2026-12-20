@@ -12,27 +12,41 @@ open Fowo.Core
 
 let repoRoot =
     let rec find (dir: DirectoryInfo) =
-        if isNull dir then failwith "Could not find the repository root."
-        elif File.Exists(Path.Combine(dir.FullName, "Fowo.slnx")) then dir.FullName
-        else find dir.Parent
+        if isNull dir then
+            failwith "Could not find the repository root."
+        elif File.Exists(Path.Combine(dir.FullName, "Fowo.slnx")) then
+            dir.FullName
+        else
+            find dir.Parent
+
     find (DirectoryInfo(AppContext.BaseDirectory))
 
 let fixtureArchive = Path.Combine(repoRoot, "tests", "fixtures", "tiny-plants.zip")
 
 let withTempDir (action: string -> unit) =
-    let dir = Path.Combine(Path.GetTempPath(), "fowo-tests", Guid.NewGuid().ToString("N"))
+    let dir =
+        Path.Combine(Path.GetTempPath(), "fowo-tests", Guid.NewGuid().ToString("N"))
+
     Directory.CreateDirectory(dir) |> ignore
-    try action dir
+
+    try
+        action dir
     finally
-        try Directory.Delete(dir, true) with _ -> ()
+        try
+            Directory.Delete(dir, true)
+        with _ ->
+            ()
 
 /// Write rows as quoted, tab-separated text with a header line.
 let tsv (rows: string list list) =
-    let escape (value: string) = "\"" + value.Replace("\"", "\"\"") + "\""
+    let escape (value: string) =
+        "\"" + value.Replace("\"", "\"\"") + "\""
+
     let text =
         rows
         |> List.map (fun cells -> cells |> List.map escape |> String.concat "\t")
         |> String.concat "\n"
+
     if text = "" then "" else text + "\n"
 
 let tabSettings =
@@ -53,30 +67,60 @@ let standardCoreFields =
     """
 
 let standardCoreHeader =
-    [ "id"; "taxonID"; "scientificName"; "scientificNameAuthorship"; "taxonRank"; "taxonomicStatus"
-      "acceptedNameUsageID"; "family"; "genus"; "vernacularName" ]
+    [
+        "id"
+        "taxonID"
+        "scientificName"
+        "scientificNameAuthorship"
+        "taxonRank"
+        "taxonomicStatus"
+        "acceptedNameUsageID"
+        "family"
+        "genus"
+        "vernacularName"
+    ]
 
 let coreRow id taxonId name authorship rank status acceptedId family genus vernacular =
-    [ id; taxonId; name; authorship; rank; status; acceptedId; family; genus; vernacular ]
+    [
+        id
+        taxonId
+        name
+        authorship
+        rank
+        status
+        acceptedId
+        family
+        genus
+        vernacular
+    ]
 
 let coreTable (rowType: string) (file: string) (fields: string) =
     sprintf "<core %s rowType=\"%s\"><files><location>%s</location></files>%s</core>" tabSettings rowType file fields
 
 let extensionTable (rowType: string) (file: string) (fields: string) =
-    sprintf "<extension %s rowType=\"%s\"><files><location>%s</location></files>%s</extension>" tabSettings rowType file fields
+    sprintf
+        "<extension %s rowType=\"%s\"><files><location>%s</location></files>%s</extension>"
+        tabSettings
+        rowType
+        file
+        fields
 
 let archiveXml (metadata: string option) (core: string) (extensions: string list) =
     let metaAttribute =
         match metadata with
         | Some value -> sprintf " metadata=\"%s\"" value
         | None -> ""
+
     sprintf
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<archive xmlns=\"http://rs.tdwg.org/dwc/text/\"%s>\n%s\n%s\n</archive>\n"
-        metaAttribute core (String.concat "\n" extensions)
+        metaAttribute
+        core
+        (String.concat "\n" extensions)
 
 let writeTextZip (path: string) (files: (string * string) list) =
     use stream = File.Create path
     use zip = new ZipArchive(stream, ZipArchiveMode.Create)
+
     for (name, content) in files do
         let entry = zip.CreateEntry(name)
         use target = entry.Open()
@@ -86,7 +130,10 @@ let writeTextZip (path: string) (files: (string * string) list) =
 /// A valid taxon-core archive with one plain core file and no metadata.
 let writeSimpleArchive (dir: string) (name: string) (rows: string list list) =
     let path = Path.Combine(dir, name)
-    let meta = archiveXml None (coreTable "http://rs.tdwg.org/dwc/terms/Taxon" "core.txt" standardCoreFields) []
+
+    let meta =
+        archiveXml None (coreTable "http://rs.tdwg.org/dwc/terms/Taxon" "core.txt" standardCoreFields) []
+
     writeTextZip path [ "meta.xml", meta; "core.txt", tsv rows ]
     path
 
@@ -106,8 +153,7 @@ let runCli (args: string list) =
     let code = Fowo.Import.Cli.run (List.toArray args) out err
     code, out.ToString(), err.ToString()
 
-let render (node: XmlNode) =
-    RenderView.AsString.htmlDocument node
+let render (node: XmlNode) = RenderView.AsString.htmlDocument node
 
 let plainText (html: string) =
     let withoutTags = Regex.Replace(html, "<[^>]+>", " | ")
@@ -115,10 +161,16 @@ let plainText (html: string) =
     Regex.Replace(decoded, @"(\s*\|\s*)+", " | ").Trim()
 
 let assertContains (needle: string) (haystack: string) =
-    Assert.True(haystack.Contains(needle, StringComparison.Ordinal), sprintf "Expected to find '%s' in:\n%s" needle haystack)
+    Assert.True(
+        haystack.Contains(needle, StringComparison.Ordinal),
+        sprintf "Expected to find '%s' in:\n%s" needle haystack
+    )
 
 let assertNotContains (needle: string) (haystack: string) =
-    Assert.False(haystack.Contains(needle, StringComparison.Ordinal), sprintf "Did not expect to find '%s' in:\n%s" needle haystack)
+    Assert.False(
+        haystack.Contains(needle, StringComparison.Ordinal),
+        sprintf "Did not expect to find '%s' in:\n%s" needle haystack
+    )
 
 let getHomeReady (db: string) =
     match Read.getHome db with

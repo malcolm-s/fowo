@@ -12,7 +12,9 @@ let private countOccurrences (needle: string) (haystack: string) =
     Regex.Matches(haystack, Regex.Escape needle).Count
 
 let private noticeOf (html: string) =
-    let matchResult = Regex.Match(html, "<div class=\"notice\">.*?</div>", RegexOptions.Singleline)
+    let matchResult =
+        Regex.Match(html, "<div class=\"notice\">.*?</div>", RegexOptions.Singleline)
+
     if matchResult.Success then matchResult.Value else ""
 
 let private checkNoExternalAssets (html: string) =
@@ -21,6 +23,7 @@ let private checkNoExternalAssets (html: string) =
     assertNotContains "src=" html
     assertNotContains "@import" html
     assertNotContains "url(" html
+
     for linkMatch in Regex.Matches(html, "<link[^>]*>") do
         assertContains "href=\"/site.css\"" linkMatch.Value
 
@@ -31,8 +34,24 @@ let ``Home page shows dataset details, counts and local assets only`` () =
         let dataset = getHomeReady db
         let html = render (Views.homeView dataset)
         let text = plainText html
-        for needle in [ "Tiny plant checklist"; "Test Botanist"; "CC0 1.0"; "tiny-plants.zip"; "4"; "Taxa"; "1"; "Families"; "2"; "Common names"; "Browse all taxa"; "UTC" ] do
+
+        for needle in
+            [
+                "Tiny plant checklist"
+                "Test Botanist"
+                "CC0 1.0"
+                "tiny-plants.zip"
+                "4"
+                "Taxa"
+                "1"
+                "Families"
+                "2"
+                "Common names"
+                "Browse all taxa"
+                "UTC"
+            ] do
             assertContains needle text
+
         assertContains "href=\"/species\"" html
         assertContains "href=\"/site.css\"" html
         assertContains "<form" html
@@ -41,8 +60,7 @@ let ``Home page shows dataset details, counts and local assets only`` () =
         assertContains dataset.Title html
         assertNotContains "http://" html
         assertNotContains "https://" html
-        checkNoExternalAssets html
-    )
+        checkNoExternalAssets html)
 
 [<Fact>]
 let ``Taxon page shows sections in order and media as a link, not an image`` () =
@@ -52,16 +70,42 @@ let ``Taxon page shows sections in order and media as a link, not an image`` () 
         let taxon = data.Taxon.Value
         let html = render (Views.taxonView data.Dataset taxon)
         let text = plainText html
-        for needle in [
-            "Quercus robur"; "L."; "Rank: species"; "Status: accepted"
-            "Classification"; "Family"; "Fagaceae"; "Genus"; "Quercus"
-            "Common names"; "English oak"; "Pedunculate oak"; "Language: en"
-            "Description"; "A large deciduous tree."; "Lives for centuries."; "Type"; "general"; "habitat"
-            "Distribution"; "Country code"; "NL"; "Establishment means"; "native"
-            "References"; "Flora Europaea, volume 1 (1993)"; "https://example.org/ref/quercus-robur"
-            "Media links"; "Format"; "image/jpeg"
-        ] do
+
+        for needle in
+            [
+                "Quercus robur"
+                "L."
+                "Rank: species"
+                "Status: accepted"
+                "Classification"
+                "Family"
+                "Fagaceae"
+                "Genus"
+                "Quercus"
+                "Common names"
+                "English oak"
+                "Pedunculate oak"
+                "Language: en"
+                "Description"
+                "A large deciduous tree."
+                "Lives for centuries."
+                "Type"
+                "general"
+                "habitat"
+                "Distribution"
+                "Country code"
+                "NL"
+                "Establishment means"
+                "native"
+                "References"
+                "Flora Europaea, volume 1 (1993)"
+                "https://example.org/ref/quercus-robur"
+                "Media links"
+                "Format"
+                "image/jpeg"
+            ] do
             assertContains needle text
+
         assertNotContains "Kingdom" text
         assertNotContains "Phylum" text
         assertNotContains "None" text
@@ -73,12 +117,23 @@ let ``Taxon page shows sections in order and media as a link, not an image`` () 
         assertNotContains "<img" html
         assertNotContains "src=" html
 
-        let headingIndex (name: string) = text.IndexOf(name, StringComparison.Ordinal)
-        let order = [ "Classification"; "Common names"; "Description"; "Distribution"; "References"; "Media links" ] |> List.map headingIndex
+        let headingIndex (name: string) =
+            text.IndexOf(name, StringComparison.Ordinal)
+
+        let order =
+            [
+                "Classification"
+                "Common names"
+                "Description"
+                "Distribution"
+                "References"
+                "Media links"
+            ]
+            |> List.map headingIndex
+
         Assert.True(order |> List.forall (fun i -> i >= 0), "A section heading is missing.")
         Assert.Equal<int list>(order |> List.sort, order)
-        checkNoExternalAssets html
-    )
+        checkNoExternalAssets html)
 
 [<Fact>]
 let ``Accepted-name notices link, name missing targets, and stay absent when there is no reference`` () =
@@ -120,8 +175,7 @@ let ``Accepted-name notices link, name missing targets, and stay absent when the
         assertContains "action=\"/species\"" notFound
         assertContains "href=\"/species\"" notFound
         assertContains dataset.Title notFound
-        assertContains dataset.ImportedAt notFound
-    )
+        assertContains dataset.ImportedAt notFound)
 
 [<Fact>]
 let ``Browse and search pages show counts, keep the query, and handle no matches`` () =
@@ -157,16 +211,28 @@ let ``Browse and search pages show counts, keep the query, and handle no matches
         assertContains "No taxa match \"zzzz\"." noneText
         assertContains "Browse all taxa" noneText
         assertContains "href=\"/species\"" noneHtml
-        Assert.Equal(0, countOccurrences "class=\"taxon-item\"" noneHtml)
-    )
+        Assert.Equal(0, countOccurrences "class=\"taxon-item\"" noneHtml))
 
 [<Fact>]
 let ``Paging links keep the query and show 25 results per page`` () =
     withTempDir (fun dir ->
         let rows =
             [ standardCoreHeader ]
-            @ [ for i in 1 .. 30 ->
-                    coreRow (sprintf "k%d" i) (sprintf "taxon:%d" i) (sprintf "Alpha %02d" i) "" "species" "accepted" "" "" "" "" ]
+            @ [
+                for i in 1..30 ->
+                    coreRow
+                        (sprintf "k%d" i)
+                        (sprintf "taxon:%d" i)
+                        (sprintf "Alpha %02d" i)
+                        ""
+                        "species"
+                        "accepted"
+                        ""
+                        ""
+                        ""
+                        ""
+            ]
+
         let archive = writeSimpleArchive dir "paging-web.zip" rows
         let db = Path.Combine(dir, "paging-web.db")
         importOk archive db |> ignore
@@ -188,56 +254,73 @@ let ``Paging links keep the query and show 25 results per page`` () =
         assertContains "value=\"Alpha\"" html2
         assertContains "href=\"/species?q=Alpha\"" html2
         assertContains "Page 2 of 2" text2
-        assertNotContains "page=3" html2
-    )
+        assertNotContains "page=3" html2)
 
 [<Fact>]
 let ``Imported text is escaped and unsafe links are never made`` () =
     withTempDir (fun dir ->
-        let descFields = """
+        let descFields =
+            """
             <coreid index="0"/>
             <field index="1" term="http://rs.tdwg.org/dwc/terms/description"/>
         """
-        let mediaFields = """
+
+        let mediaFields =
+            """
             <coreid index="0"/>
             <field index="1" term="http://purl.org/dc/terms/title"/>
             <field index="2" term="http://purl.org/dc/terms/identifier"/>
         """
-        let refFields = """
+
+        let refFields =
+            """
             <coreid index="0"/>
             <field index="1" term="http://purl.org/dc/terms/references"/>
         """
-        let core = coreTable "http://rs.tdwg.org/dwc/terms/Taxon" "core.txt" standardCoreFields
-        let extensions = [
-            extensionTable "http://rs.tdwg.org/dwc/terms/Description" "desc.txt" descFields
-            extensionTable "http://rs.tdwg.org/dwc/terms/Multimedia" "media.txt" mediaFields
-            extensionTable "http://rs.tdwg.org/dwc/terms/Reference" "ref.txt" refFields
-        ]
+
+        let core =
+            coreTable "http://rs.tdwg.org/dwc/terms/Taxon" "core.txt" standardCoreFields
+
+        let extensions =
+            [
+                extensionTable "http://rs.tdwg.org/dwc/terms/Description" "desc.txt" descFields
+                extensionTable "http://rs.tdwg.org/dwc/terms/Multimedia" "media.txt" mediaFields
+                extensionTable "http://rs.tdwg.org/dwc/terms/Reference" "ref.txt" refFields
+            ]
+
         let meta = archiveXml None core extensions
-        let coreRows = [
-            standardCoreHeader
-            coreRow "t1" "taxon:1" "Safe plant" "" "species" "accepted" "" "Fagaceae" "Quercus" ""
-        ]
-        let descRows = [
-            [ "coreid"; "description" ]
-            [ "t1"; "<script>alert(1)</script> <b>bold</b>" ]
-        ]
-        let mediaRows = [
-            [ "coreid"; "title"; "identifier" ]
-            [ "t1"; "Bad link"; "javascript:alert(1)" ]
-        ]
-        let refRows = [
-            [ "coreid"; "references" ]
-            [ "t1"; "javascript:alert(1)" ]
-        ]
+
+        let coreRows =
+            [
+                standardCoreHeader
+                coreRow "t1" "taxon:1" "Safe plant" "" "species" "accepted" "" "Fagaceae" "Quercus" ""
+            ]
+
+        let descRows =
+            [
+                [ "coreid"; "description" ]
+                [ "t1"; "<script>alert(1)</script> <b>bold</b>" ]
+            ]
+
+        let mediaRows =
+            [
+                [ "coreid"; "title"; "identifier" ]
+                [ "t1"; "Bad link"; "javascript:alert(1)" ]
+            ]
+
+        let refRows = [ [ "coreid"; "references" ]; [ "t1"; "javascript:alert(1)" ] ]
         let archive = Path.Combine(dir, "unsafe.zip")
-        writeTextZip archive [
-            "meta.xml", meta
-            "core.txt", tsv coreRows
-            "desc.txt", tsv descRows
-            "media.txt", tsv mediaRows
-            "ref.txt", tsv refRows
-        ]
+
+        writeTextZip
+            archive
+            [
+                "meta.xml", meta
+                "core.txt", tsv coreRows
+                "desc.txt", tsv descRows
+                "media.txt", tsv mediaRows
+                "ref.txt", tsv refRows
+            ]
+
         let db = Path.Combine(dir, "unsafe.db")
         importOk archive db |> ignore
         let data = getTaxonReady db "taxon-3a-1"
@@ -256,27 +339,36 @@ let ``Imported text is escaped and unsafe links are never made`` () =
         let searchHtml = render (Views.browseView search.Dataset search.Results)
         assertNotContains "<script>alert(1)</script>" searchHtml
         assertContains "&lt;script&gt;alert(1)&lt;/script&gt;" searchHtml
-        assertContains "value=\"&lt;script&gt;alert(1)&lt;/script&gt;\"" searchHtml
-    )
+        assertContains "value=\"&lt;script&gt;alert(1)&lt;/script&gt;\"" searchHtml)
 
 [<Fact>]
 let ``A section with 25 rows shows 20 blocks and a note about the other 5`` () =
     withTempDir (fun dir ->
-        let descFields = """
+        let descFields =
+            """
             <coreid index="0"/>
             <field index="1" term="http://rs.tdwg.org/dwc/terms/description"/>
             <field index="2" term="http://rs.tdwg.org/dwc/terms/type"/>
         """
-        let core = coreTable "http://rs.tdwg.org/dwc/terms/Taxon" "core.txt" standardCoreFields
-        let ext = extensionTable "http://rs.tdwg.org/dwc/terms/Description" "desc.txt" descFields
+
+        let core =
+            coreTable "http://rs.tdwg.org/dwc/terms/Taxon" "core.txt" standardCoreFields
+
+        let ext =
+            extensionTable "http://rs.tdwg.org/dwc/terms/Description" "desc.txt" descFields
+
         let meta = archiveXml None core [ ext ]
-        let coreRows = [
-            standardCoreHeader
-            coreRow "t1" "taxon:1" "Quercus robur" "L." "species" "accepted" "" "Fagaceae" "Quercus" ""
-        ]
+
+        let coreRows =
+            [
+                standardCoreHeader
+                coreRow "t1" "taxon:1" "Quercus robur" "L." "species" "accepted" "" "Fagaceae" "Quercus" ""
+            ]
+
         let descRows =
             [ [ "coreid"; "description"; "type" ] ]
-            @ [ for i in 1 .. 25 -> [ "t1"; sprintf "Description %d" i; "general" ] ]
+            @ [ for i in 1..25 -> [ "t1"; sprintf "Description %d" i; "general" ] ]
+
         let archive = Path.Combine(dir, "many-descriptions-web.zip")
         writeTextZip archive [ "meta.xml", meta; "core.txt", tsv coreRows; "desc.txt", tsv descRows ]
         let db = Path.Combine(dir, "many-descriptions-web.db")
@@ -288,8 +380,7 @@ let ``A section with 25 rows shows 20 blocks and a note about the other 5`` () =
         assertContains "5 more rows are stored in the database." text
         assertNotContains "25 more" text
         assertContains "Description 20" text
-        assertNotContains "Description 21" text
-    )
+        assertNotContains "Description 21" text)
 
 [<Fact>]
 let ``Setup, broken and unknown pages are plain and contain no internal details`` () =

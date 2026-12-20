@@ -8,12 +8,13 @@ module Schema =
 
     let versionText = string CurrentVersion
 
-    let dropTables = [
-        "DROP TABLE IF EXISTS taxon_facts"
-        "DROP TABLE IF EXISTS vernacular_names"
-        "DROP TABLE IF EXISTS taxa"
-        "DROP TABLE IF EXISTS dataset"
-    ]
+    let dropTables =
+        [
+            "DROP TABLE IF EXISTS taxon_facts"
+            "DROP TABLE IF EXISTS vernacular_names"
+            "DROP TABLE IF EXISTS taxa"
+            "DROP TABLE IF EXISTS dataset"
+        ]
 
     let metaTable =
         """
@@ -23,9 +24,10 @@ module Schema =
         )
         """
 
-    let createTables = [
-        metaTable
-        """
+    let createTables =
+        [
+            metaTable
+            """
         CREATE TABLE IF NOT EXISTS dataset (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             title TEXT NOT NULL,
@@ -42,7 +44,7 @@ module Schema =
             warning_count INTEGER NOT NULL
         )
         """
-        """
+            """
         CREATE TABLE IF NOT EXISTS taxa (
             id INTEGER PRIMARY KEY,
             core_key TEXT NOT NULL UNIQUE,
@@ -64,7 +66,7 @@ module Schema =
             search_text TEXT NOT NULL
         )
         """
-        """
+            """
         CREATE TABLE IF NOT EXISTS vernacular_names (
             id INTEGER PRIMARY KEY,
             taxon_id INTEGER NOT NULL REFERENCES taxa(id) ON DELETE CASCADE,
@@ -75,7 +77,7 @@ module Schema =
             sort_order INTEGER NOT NULL
         )
         """
-        """
+            """
         CREATE TABLE IF NOT EXISTS taxon_facts (
             id INTEGER PRIMARY KEY,
             taxon_id INTEGER NOT NULL REFERENCES taxa(id) ON DELETE CASCADE,
@@ -85,10 +87,10 @@ module Schema =
             value TEXT NOT NULL
         )
         """
-        "CREATE INDEX IF NOT EXISTS idx_taxa_name_folded ON taxa(name_folded, page_key)"
-        "CREATE INDEX IF NOT EXISTS idx_taxa_family ON taxa(family)"
-        "CREATE INDEX IF NOT EXISTS idx_taxa_accepted_id ON taxa(accepted_id)"
-        "CREATE INDEX IF NOT EXISTS idx_vernacular_taxon ON vernacular_names(taxon_id, sort_order)"
-        "CREATE INDEX IF NOT EXISTS idx_vernacular_folded ON vernacular_names(folded_name)"
-        "CREATE INDEX IF NOT EXISTS idx_facts_taxon_section ON taxon_facts(taxon_id, section, row_num, id)"
-    ]
+            "CREATE INDEX IF NOT EXISTS idx_taxa_name_folded ON taxa(name_folded, page_key)"
+            "CREATE INDEX IF NOT EXISTS idx_taxa_family ON taxa(family)"
+            "CREATE INDEX IF NOT EXISTS idx_taxa_accepted_id ON taxa(accepted_id)"
+            "CREATE INDEX IF NOT EXISTS idx_vernacular_taxon ON vernacular_names(taxon_id, sort_order)"
+            "CREATE INDEX IF NOT EXISTS idx_vernacular_folded ON vernacular_names(folded_name)"
+            "CREATE INDEX IF NOT EXISTS idx_facts_taxon_section ON taxon_facts(taxon_id, section, row_num, id)"
+        ]

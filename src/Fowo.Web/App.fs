@@ -29,7 +29,12 @@ let private setupCommand () =
     match databaseOverride () with
     | None -> Views.defaultImportCommand
     | Some value ->
-        let shown = if value.Contains(' ') then sprintf "\"%s\"" value else value
+        let shown =
+            if value.Contains(' ') then
+                sprintf "\"%s\"" value
+            else
+                value
+
         sprintf "%s --database %s" Views.defaultImportCommand shown
 
 let private logBroken (ctx: HttpContext) (detail: string) =
@@ -37,12 +42,15 @@ let private logBroken (ctx: HttpContext) (detail: string) =
         let factory = ctx.RequestServices.GetRequiredService<ILoggerFactory>()
         let logger = factory.CreateLogger("Fowo.Web")
         logger.LogError("Database error: {Detail}", detail)
-    with _ -> ()
+    with _ ->
+        ()
 
 let private page status (view: XmlNode) : HttpHandler =
-    setStatusCode status >=> setHttpHeader "Cache-Control" "no-store" >=> htmlView view
+    setStatusCode status
+    >=> setHttpHeader "Cache-Control" "no-store"
+    >=> htmlView view
 
-let homeHandler : HttpHandler =
+let homeHandler: HttpHandler =
     fun next ctx ->
         match Read.getHome (resolveDatabasePath ()) with
         | NoData -> page 200 (Views.setupView (setupCommand ())) next ctx
@@ -61,10 +69,11 @@ let private parsePage (text: string) =
     | true, value -> value
     | _ -> 0
 
-let browseHandler : HttpHandler =
+let browseHandler: HttpHandler =
     fun next ctx ->
         let query = queryValue ctx "q"
         let pageNumber = parsePage (queryValue ctx "page")
+
         match Read.getBrowse (resolveDatabasePath ()) query pageNumber with
         | NoData -> page 200 (Views.setupView (setupCommand ())) next ctx
         | Broken detail ->
@@ -84,15 +93,16 @@ let private taxonHandler (key: string) : HttpHandler =
             | Some taxon -> page 200 (Views.taxonView data.Dataset taxon) next ctx
             | None -> page 404 (Views.taxonNotFoundView data.Dataset) next ctx
 
-let cssHandler : HttpHandler =
+let cssHandler: HttpHandler =
     fun _ ctx ->
         ctx.Response.ContentType <- "text/css; charset=utf-8"
+
         task {
             do! ctx.Response.WriteAsync(Views.css)
             return Some ctx
         }
 
-let notFoundHandler : HttpHandler =
+let notFoundHandler: HttpHandler =
     fun next ctx ->
         match Read.getHome (resolveDatabasePath ()) with
         | NoData -> page 404 (Views.pageNotFoundView None) next ctx
@@ -101,13 +111,16 @@ let notFoundHandler : HttpHandler =
             page 500 (Views.brokenView ()) next ctx
         | Ready dataset -> page 404 (Views.pageNotFoundView (Some dataset)) next ctx
 
-let webApp : HttpHandler =
-    choose [
-        GET >=> choose [
-            route "/" >=> homeHandler
-            route "/site.css" >=> cssHandler
-            route "/species" >=> browseHandler
-            routef "/species/%s" taxonHandler
+let webApp: HttpHandler =
+    choose
+        [
+            GET
+            >=> choose
+                    [
+                        route "/" >=> homeHandler
+                        route "/site.css" >=> cssHandler
+                        route "/species" >=> browseHandler
+                        routef "/species/%s" taxonHandler
+                    ]
+            notFoundHandler
         ]
-        notFoundHandler
-    ]

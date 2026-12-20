@@ -4,204 +4,285 @@ open System
 open Giraffe.ViewEngine
 open Fowo.Core
 
-let defaultImportCommand = "dotnet run --project src/Fowo.Import -- import path/to/archive.zip"
+let defaultImportCommand =
+    "dotnet run --project src/Fowo.Import -- import path/to/archive.zip"
 
 let private searchForm (query: string) =
-    form [ attr "method" "get"; attr "action" "/species"; attr "role" "search"; _class "search-form" ] [
-        label [ attr "for" "q"; _class "visually-hidden" ] [ encodedText "Search plants by name" ]
-        input [
-            _type "search"
-            _id "q"
-            _name "q"
-            _value query
-            attr "placeholder" "Search name"
-            attr "autocomplete" "off"
+    form
+        [
+            attr "method" "get"
+            attr "action" "/species"
+            attr "role" "search"
+            _class "search-form"
         ]
-        button [ _type "submit" ] [ encodedText "Search" ]
-    ]
+        [
+            label [ attr "for" "q"; _class "visually-hidden" ] [ encodedText "Search plants by name" ]
+            input
+                [
+                    _type "search"
+                    _id "q"
+                    _name "q"
+                    _value query
+                    attr "placeholder" "Search name"
+                    attr "autocomplete" "off"
+                ]
+            button [ _type "submit" ] [ encodedText "Search" ]
+        ]
 
 let private layout (pageTitle: string) (dataset: DatasetInfo option) (searchQuery: string) (content: XmlNode list) =
     let headerInner =
-        div [ _class "header-inner" ] [
-            a [ _href "/"; _class "brand" ] [ encodedText "fowo" ]
-            (match dataset with
-             | Some _ ->
-                 nav [ attr "aria-label" "Main"; _class "main-nav" ] [
-                     a [ _href "/" ] [ encodedText "Home" ]
-                     a [ _href "/species" ] [ encodedText "All taxa" ]
-                 ]
-             | None -> div [] [])
-            (match dataset with
-             | Some _ -> searchForm searchQuery
-             | None -> div [] [])
-        ]
+        div
+            [ _class "header-inner" ]
+            [
+                a [ _href "/"; _class "brand" ] [ encodedText "fowo" ]
+                (match dataset with
+                 | Some _ ->
+                     nav
+                         [ attr "aria-label" "Main"; _class "main-nav" ]
+                         [
+                             a [ _href "/" ] [ encodedText "Home" ]
+                             a [ _href "/species" ] [ encodedText "All taxa" ]
+                         ]
+                 | None -> div [] [])
+                (match dataset with
+                 | Some _ -> searchForm searchQuery
+                 | None -> div [] [])
+            ]
+
     let footerNode =
         match dataset with
         | Some d ->
-            footer [ _class "site-footer" ] [
-                div [ _class "wrap footer-inner" ] [
-                    p [] [ encodedText d.Title ]
-                    p [] [ encodedText (sprintf "Imported at %s UTC" d.ImportedAt) ]
+            footer
+                [ _class "site-footer" ]
+                [
+                    div
+                        [ _class "wrap footer-inner" ]
+                        [
+                            p [] [ encodedText d.Title ]
+                            p [] [ encodedText (sprintf "Imported at %s UTC" d.ImportedAt) ]
+                        ]
                 ]
-            ]
         | None ->
-            footer [ _class "site-footer" ] [
-                div [ _class "wrap footer-inner" ] [
-                    p [] [ encodedText "fowo · plant species from Darwin Core Archives" ]
+            footer
+                [ _class "site-footer" ]
+                [
+                    div
+                        [ _class "wrap footer-inner" ]
+                        [ p [] [ encodedText "fowo · plant species from Darwin Core Archives" ] ]
                 ]
-            ]
-    html [ attr "lang" "en" ] [
-        head [] [
-            meta [ attr "charset" "utf-8" ]
-            meta [ attr "name" "viewport"; attr "content" "width=device-width, initial-scale=1" ]
-            title [] [ encodedText (sprintf "%s - fowo" pageTitle) ]
-            link [ _rel "stylesheet"; _href "/site.css" ]
+
+    html
+        [ attr "lang" "en" ]
+        [
+            head
+                []
+                [
+                    meta [ attr "charset" "utf-8" ]
+                    meta [ attr "name" "viewport"; attr "content" "width=device-width, initial-scale=1" ]
+                    title [] [ encodedText (sprintf "%s - fowo" pageTitle) ]
+                    link [ _rel "stylesheet"; _href "/site.css" ]
+                ]
+            body
+                []
+                [
+                    a [ _href "#main"; _class "skip-link" ] [ encodedText "Skip to content" ]
+                    header [ _class "site-header" ] [ headerInner ]
+                    main [ _id "main"; _class "wrap" ] content
+                    footerNode
+                ]
         ]
-        body [] [
-            a [ _href "#main"; _class "skip-link" ] [ encodedText "Skip to content" ]
-            header [ _class "site-header" ] [ headerInner ]
-            main [ _id "main"; _class "wrap" ] content
-            footerNode
-        ]
-    ]
 
 let homeView (dataset: DatasetInfo) =
     let metaRow (label: string) (value: string) =
-        div [ _class "fact" ] [
-            dt [] [ encodedText label ]
-            dd [ _class "fact-value" ] [ encodedText value ]
-        ]
+        div
+            [ _class "fact" ]
+            [
+                dt [] [ encodedText label ]
+                dd [ _class "fact-value" ] [ encodedText value ]
+            ]
+
     let stat (label: string) (count: int) =
-        div [ _class "stat" ] [
-            span [ _class "stat-number" ] [ encodedText (string count) ]
-            span [ _class "stat-label" ] [ encodedText label ]
+        div
+            [ _class "stat" ]
+            [
+                span [ _class "stat-number" ] [ encodedText (string count) ]
+                span [ _class "stat-label" ] [ encodedText label ]
+            ]
+
+    layout
+        dataset.Title
+        (Some dataset)
+        ""
+        [
+            p [ _class "eyebrow" ] [ encodedText "Plant dataset" ]
+            h1 [] [ encodedText dataset.Title ]
+            dl
+                [ _class "facts dataset-meta" ]
+                [
+                    match dataset.Creators with
+                    | Some creators -> yield metaRow "Creators" creators
+                    | None -> ()
+                    match dataset.PublicationDate with
+                    | Some date -> yield metaRow "Published" date
+                    | None -> ()
+                    match dataset.Rights with
+                    | Some rights -> yield metaRow "Rights" rights
+                    | None -> ()
+                    yield metaRow "Source archive" dataset.SourceArchive
+                    yield metaRow "Imported at" (sprintf "%s UTC" dataset.ImportedAt)
+                ]
+            div
+                [ _class "stat-grid" ]
+                [
+                    stat "Taxa" dataset.TaxaCount
+                    stat "Families" dataset.FamiliesCount
+                    stat "Common names" dataset.CommonNamesCount
+                ]
+            p [ _class "home-actions" ] [ a [ _href "/species"; _class "button" ] [ encodedText "Browse all taxa" ] ]
         ]
-    layout dataset.Title (Some dataset) "" [
-        p [ _class "eyebrow" ] [ encodedText "Plant dataset" ]
-        h1 [] [ encodedText dataset.Title ]
-        dl [ _class "facts dataset-meta" ] [
-            match dataset.Creators with
-            | Some creators -> yield metaRow "Creators" creators
-            | None -> ()
-            match dataset.PublicationDate with
-            | Some date -> yield metaRow "Published" date
-            | None -> ()
-            match dataset.Rights with
-            | Some rights -> yield metaRow "Rights" rights
-            | None -> ()
-            yield metaRow "Source archive" dataset.SourceArchive
-            yield metaRow "Imported at" (sprintf "%s UTC" dataset.ImportedAt)
-        ]
-        div [ _class "stat-grid" ] [
-            stat "Taxa" dataset.TaxaCount
-            stat "Families" dataset.FamiliesCount
-            stat "Common names" dataset.CommonNamesCount
-        ]
-        p [ _class "home-actions" ] [
-            a [ _href "/species"; _class "button" ] [ encodedText "Browse all taxa" ]
-        ]
-    ]
 
 let private browseUrl (query: string) (page: int) =
     let parts = ResizeArray<string>()
-    if query <> "" then parts.Add("q=" + Uri.EscapeDataString query)
-    if page > 1 then parts.Add("page=" + string page)
-    if parts.Count = 0 then "/species"
-    else "/species?" + String.Join("&", parts)
+
+    if query <> "" then
+        parts.Add("q=" + Uri.EscapeDataString query)
+
+    if page > 1 then
+        parts.Add("page=" + string page)
+
+    if parts.Count = 0 then
+        "/species"
+    else
+        "/species?" + String.Join("&", parts)
 
 let browseView (dataset: DatasetInfo) (results: BrowsePage) =
     let countText =
-        if results.TotalCount = 1 then "1 taxon"
-        else sprintf "%d taxa" results.TotalCount
-    let heading =
-        if results.Query = "" then "All taxa" else "Search results"
+        if results.TotalCount = 1 then
+            "1 taxon"
+        else
+            sprintf "%d taxa" results.TotalCount
+
+    let heading = if results.Query = "" then "All taxa" else "Search results"
+
     let summaryText =
-        if results.Query = "" then sprintf "%s in this dataset" countText
-        else sprintf "%s match your search" countText
+        if results.Query = "" then
+            sprintf "%s in this dataset" countText
+        else
+            sprintf "%s match your search" countText
+
     let resultItem (item: TaxonListItem) =
-        li [ _class "taxon-item" ] [
-            yield h2 [ _class "taxon-item-name" ] [
-                a [ _href ("/species/" + item.UrlKey) ] [ encodedText item.ScientificName ]
+        li
+            [ _class "taxon-item" ]
+            [
+                yield
+                    h2
+                        [ _class "taxon-item-name" ]
+                        [ a [ _href ("/species/" + item.UrlKey) ] [ encodedText item.ScientificName ] ]
+                match item.Authorship with
+                | Some authorship -> yield p [ _class "authorship" ] [ encodedText authorship ]
+                | None -> ()
+                if item.Rank.IsSome || item.Status.IsSome then
+                    yield
+                        div
+                            [ _class "item-meta" ]
+                            [
+                                match item.Rank with
+                                | Some rank -> yield span [ _class "meta-item" ] [ encodedText ("Rank: " + rank) ]
+                                | None -> ()
+                                match item.Status with
+                                | Some status -> yield span [ _class "meta-item" ] [ encodedText ("Status: " + status) ]
+                                | None -> ()
+                            ]
+                match item.CommonNames with
+                | [] -> ()
+                | names ->
+                    yield p [ _class "common-names-line" ] [ encodedText ("Common names: " + String.Join("; ", names)) ]
             ]
-            match item.Authorship with
-            | Some authorship ->
-                yield p [ _class "authorship" ] [ encodedText authorship ]
-            | None -> ()
-            if item.Rank.IsSome || item.Status.IsSome then
-                yield div [ _class "item-meta" ] [
-                    match item.Rank with
-                    | Some rank -> yield span [ _class "meta-item" ] [ encodedText ("Rank: " + rank) ]
-                    | None -> ()
-                    match item.Status with
-                    | Some status -> yield span [ _class "meta-item" ] [ encodedText ("Status: " + status) ]
-                    | None -> ()
-                ]
-            match item.CommonNames with
-            | [] -> ()
-            | names ->
-                yield p [ _class "common-names-line" ] [
-                    encodedText ("Common names: " + String.Join("; ", names))
-                ]
-        ]
+
     let pager =
         if results.TotalPages > 1 then
             let link label page =
                 a [ _href (browseUrl results.Query page); _class "pager-link" ] [ encodedText label ]
+
             [
-                nav [ attr "aria-label" "Pages"; _class "pager" ] [
-                    if results.Page > 1 then
-                        yield link "Previous" (results.Page - 1)
-                    yield span [ _class "pager-status" ] [ encodedText (sprintf "Page %d of %d" results.Page results.TotalPages) ]
-                    if results.Page < results.TotalPages then
-                        yield link "Next" (results.Page + 1)
-                ]
+                nav
+                    [ attr "aria-label" "Pages"; _class "pager" ]
+                    [
+                        if results.Page > 1 then
+                            yield link "Previous" (results.Page - 1)
+                        yield
+                            span
+                                [ _class "pager-status" ]
+                                [ encodedText (sprintf "Page %d of %d" results.Page results.TotalPages) ]
+                        if results.Page < results.TotalPages then
+                            yield link "Next" (results.Page + 1)
+                    ]
             ]
         else
             []
+
     let body =
         if results.TotalCount = 0 then
             [
-                div [ _class "empty-state" ] [
-                    p [] [ encodedText (sprintf "No taxa match \"%s\"." results.Query) ]
-                    p [] [ a [ _href "/species" ] [ encodedText "Browse all taxa" ] ]
-                ]
+                div
+                    [ _class "empty-state" ]
+                    [
+                        p [] [ encodedText (sprintf "No taxa match \"%s\"." results.Query) ]
+                        p [] [ a [ _href "/species" ] [ encodedText "Browse all taxa" ] ]
+                    ]
             ]
         else
-            [ ul [ _class "taxon-list" ] [ for item in results.Items -> resultItem item ] ] @ pager
-    layout heading (Some dataset) results.Query (
-        [
+            [ ul [ _class "taxon-list" ] [ for item in results.Items -> resultItem item ] ]
+            @ pager
+
+    layout
+        heading
+        (Some dataset)
+        results.Query
+        ([
             p [ _class "eyebrow" ] [ encodedText "Taxa" ]
             h1 [] [ encodedText heading ]
             p [ _class "result-count" ] [ encodedText summaryText ]
-        ] @ body
-    )
+         ]
+         @ body)
 
 let private valueNode (linkUrls: bool) (value: string) : XmlNode =
     if linkUrls then
         match Text.safeHttpUrl value with
-        | Some url ->
-            a [ _href url; _rel "noopener noreferrer"; _target "_blank" ] [ encodedText url ]
+        | Some url -> a [ _href url; _rel "noopener noreferrer"; _target "_blank" ] [ encodedText url ]
         | None -> encodedText value
     else
         encodedText value
 
 let private factList (linkUrls: bool) (facts: Fact list) =
-    dl [ _class "facts" ] [
-        for fact in facts ->
-            div [ _class "fact" ] [
-                dt [] [ encodedText fact.Label ]
-                dd [ _class "fact-value" ] [ valueNode linkUrls fact.Value ]
-            ]
-    ]
+    dl
+        [ _class "facts" ]
+        [
+            for fact in facts ->
+                div
+                    [ _class "fact" ]
+                    [
+                        dt [] [ encodedText fact.Label ]
+                        dd [ _class "fact-value" ] [ valueNode linkUrls fact.Value ]
+                    ]
+        ]
 
 let private factBlocks (linkUrls: bool) (rows: Fact list list) =
     [ for facts in rows -> div [ _class "fact-block" ] [ factList linkUrls facts ] ]
 
 let private moreNote (shown: int) (total: int) =
     let more = total - shown
-    if more <= 0 then []
-    elif more = 1 then [ p [ _class "more-rows" ] [ encodedText "1 more row is stored in the database." ] ]
-    else [ p [ _class "more-rows" ] [ encodedText (sprintf "%d more rows are stored in the database." more) ] ]
+
+    if more <= 0 then
+        []
+    elif more = 1 then
+        [
+            p [ _class "more-rows" ] [ encodedText "1 more row is stored in the database." ]
+        ]
+    else
+        [
+            p [ _class "more-rows" ] [ encodedText (sprintf "%d more rows are stored in the database." more) ]
+        ]
 
 let private panel (heading: string) (children: XmlNode list) =
     section [ _class "panel" ] ([ h2 [] [ encodedText heading ] ] @ children)
@@ -211,37 +292,49 @@ let private mediaBlock (facts: Fact list) =
         facts
         |> List.tryFind (fun f -> f.Label = label)
         |> Option.map (fun f -> f.Value)
+
     let title = findValue "Title"
     let identifier = findValue "Identifier"
+
     let link =
         let fromIdentifier =
             match identifier with
             | Some id ->
                 match Text.safeHttpUrl id with
                 | Some url ->
-                    let text = match title with Some t -> t | None -> id
-                    Some (url, text, [ "Title"; "Identifier" ])
+                    let text =
+                        match title with
+                        | Some t -> t
+                        | None -> id
+
+                    Some(url, text, [ "Title"; "Identifier" ])
                 | None -> None
             | None -> None
+
         match fromIdentifier with
         | Some found -> Some found
         | None ->
             match title with
             | Some t ->
                 match Text.safeHttpUrl t with
-                | Some url -> Some (url, t, [ "Title" ])
+                | Some url -> Some(url, t, [ "Title" ])
                 | None -> None
             | None -> None
+
     let rest =
         match link with
-        | Some (_, _, hiddenLabels) -> facts |> List.filter (fun f -> not (List.contains f.Label hiddenLabels))
+        | Some(_, _, hiddenLabels) -> facts |> List.filter (fun f -> not (List.contains f.Label hiddenLabels))
         | None -> facts
+
     [
         match link with
-        | Some (url, text, _) ->
-            yield p [ _class "media-link" ] [
-                a [ _href url; _rel "noopener noreferrer"; _target "_blank" ] [ encodedText text ]
-            ]
+        | Some(url, text, _) ->
+            yield
+                p
+                    [ _class "media-link" ]
+                    [
+                        a [ _href url; _rel "noopener noreferrer"; _target "_blank" ] [ encodedText text ]
+                    ]
         | None -> ()
         if not rest.IsEmpty then
             yield factList false rest
@@ -253,19 +346,30 @@ let taxonView (dataset: DatasetInfo) (taxon: TaxonPage) =
         | NoAcceptedNotice -> []
         | AcceptedLink(name, urlKey) ->
             [
-                div [ _class "notice" ] [
-                    p [] [
-                        encodedText "Accepted name: "
-                        a [ _href ("/species/" + urlKey) ] [ encodedText name ]
+                div
+                    [ _class "notice" ]
+                    [
+                        p
+                            []
+                            [
+                                encodedText "Accepted name: "
+                                a [ _href ("/species/" + urlKey) ] [ encodedText name ]
+                            ]
                     ]
-                ]
             ]
         | AcceptedMissing target ->
             [
-                div [ _class "notice" ] [
-                    p [] [ encodedText (sprintf "Accepted name: %s. This name is not in this dataset." target) ]
-                ]
+                div
+                    [ _class "notice" ]
+                    [
+                        p
+                            []
+                            [
+                                encodedText (sprintf "Accepted name: %s. This name is not in this dataset." target)
+                            ]
+                    ]
             ]
+
     let headerMeta =
         [
             match taxon.Rank with
@@ -275,87 +379,119 @@ let taxonView (dataset: DatasetInfo) (taxon: TaxonPage) =
             | Some status -> yield span [ _class "meta-item" ] [ encodedText ("Status: " + status) ]
             | None -> ()
         ]
+
     let classification =
-        if taxon.Classification.IsEmpty then []
+        if taxon.Classification.IsEmpty then
+            []
         else
             [
-                panel "Classification" [
-                    dl [ _class "facts" ] [
-                        for (label, value) in taxon.Classification ->
-                            div [ _class "fact" ] [
-                                dt [] [ encodedText label ]
-                                dd [ _class "fact-value" ] [ encodedText value ]
+                panel
+                    "Classification"
+                    [
+                        dl
+                            [ _class "facts" ]
+                            [
+                                for (label, value) in taxon.Classification ->
+                                    div
+                                        [ _class "fact" ]
+                                        [
+                                            dt [] [ encodedText label ]
+                                            dd [ _class "fact-value" ] [ encodedText value ]
+                                        ]
                             ]
                     ]
-                ]
             ]
+
     let commonNames =
-        if taxon.CommonNames.IsEmpty then []
+        if taxon.CommonNames.IsEmpty then
+            []
         else
             [
-                panel "Common names" (
-                    [
-                        ul [ _class "common-name-list" ] [
-                            for entry in taxon.CommonNames ->
-                                li [] (
-                                    [ span [ _class "common-name" ] [ encodedText entry.Name ] ]
-                                    @ (match entry.Language with
-                                       | Some language -> [ span [ _class "name-meta" ] [ encodedText ("Language: " + language) ] ]
-                                       | None -> [])
-                                    @ (match entry.Country with
-                                       | Some country -> [ span [ _class "name-meta" ] [ encodedText ("Country: " + country) ] ]
-                                       | None -> [])
-                                )
-                        ]
-                    ] @ moreNote (List.length taxon.CommonNames) taxon.CommonNamesTotal
-                )
+                panel
+                    "Common names"
+                    ([
+                        ul
+                            [ _class "common-name-list" ]
+                            [
+                                for entry in taxon.CommonNames ->
+                                    li
+                                        []
+                                        ([ span [ _class "common-name" ] [ encodedText entry.Name ] ]
+                                         @ (match entry.Language with
+                                            | Some language ->
+                                                [
+                                                    span
+                                                        [ _class "name-meta" ]
+                                                        [ encodedText ("Language: " + language) ]
+                                                ]
+                                            | None -> [])
+                                         @ (match entry.Country with
+                                            | Some country ->
+                                                [ span [ _class "name-meta" ] [ encodedText ("Country: " + country) ] ]
+                                            | None -> []))
+                            ]
+                     ]
+                     @ moreNote (List.length taxon.CommonNames) taxon.CommonNamesTotal)
             ]
+
     let description =
-        if taxon.DescriptionRows.IsEmpty then []
+        if taxon.DescriptionRows.IsEmpty then
+            []
         else
             [
-                panel "Description" (
-                    factBlocks false taxon.DescriptionRows
-                    @ moreNote (List.length taxon.DescriptionRows) taxon.DescriptionTotal
-                )
+                panel
+                    "Description"
+                    (factBlocks false taxon.DescriptionRows
+                     @ moreNote (List.length taxon.DescriptionRows) taxon.DescriptionTotal)
             ]
+
     let distribution =
-        if taxon.DistributionRows.IsEmpty then []
+        if taxon.DistributionRows.IsEmpty then
+            []
         else
             [
-                panel "Distribution" (
-                    factBlocks false taxon.DistributionRows
-                    @ moreNote (List.length taxon.DistributionRows) taxon.DistributionTotal
-                )
+                panel
+                    "Distribution"
+                    (factBlocks false taxon.DistributionRows
+                     @ moreNote (List.length taxon.DistributionRows) taxon.DistributionTotal)
             ]
+
     let references =
-        if taxon.ReferenceRows.IsEmpty then []
+        if taxon.ReferenceRows.IsEmpty then
+            []
         else
             [
-                panel "References" (
-                    factBlocks true taxon.ReferenceRows
-                    @ moreNote (List.length taxon.ReferenceRows) taxon.ReferenceTotal
-                )
+                panel
+                    "References"
+                    (factBlocks true taxon.ReferenceRows
+                     @ moreNote (List.length taxon.ReferenceRows) taxon.ReferenceTotal)
             ]
+
     let media =
-        if taxon.MediaRows.IsEmpty then []
+        if taxon.MediaRows.IsEmpty then
+            []
         else
             [
-                panel "Media links" (
-                    List.collect mediaBlock taxon.MediaRows
-                    @ moreNote (List.length taxon.MediaRows) taxon.MediaTotal
-                )
+                panel
+                    "Media links"
+                    (List.collect mediaBlock taxon.MediaRows
+                     @ moreNote (List.length taxon.MediaRows) taxon.MediaTotal)
             ]
+
     let otherSections =
         [
             for sectionInfo in taxon.OtherSections ->
-                panel sectionInfo.Heading (
-                    factBlocks false sectionInfo.Rows
-                    @ moreNote (List.length sectionInfo.Rows) sectionInfo.TotalRows
-                )
+                panel
+                    sectionInfo.Heading
+                    (factBlocks false sectionInfo.Rows
+                     @ moreNote (List.length sectionInfo.Rows) sectionInfo.TotalRows)
         ]
-    layout taxon.ScientificName (Some dataset) "" (
-        [
+
+    layout
+        taxon.ScientificName
+        (Some dataset)
+        ""
+        ([
             yield p [ _class "eyebrow" ] [ a [ _href "/species" ] [ encodedText "All taxa" ] ]
             yield h1 [ _class "taxon-title" ] [ encodedText taxon.ScientificName ]
             match taxon.Authorship with
@@ -363,48 +499,72 @@ let taxonView (dataset: DatasetInfo) (taxon: TaxonPage) =
             | None -> ()
             if not headerMeta.IsEmpty then
                 yield div [ _class "taxon-meta" ] headerMeta
-        ]
-        @ noticeNodes
-        @ classification
-        @ commonNames
-        @ description
-        @ distribution
-        @ references
-        @ media
-        @ otherSections
-    )
+         ]
+         @ noticeNodes
+         @ classification
+         @ commonNames
+         @ description
+         @ distribution
+         @ references
+         @ media
+         @ otherSections)
 
 let setupView (importCommand: string) =
-    layout "No plant data yet" None "" [
-        h1 [] [ encodedText "No plant data yet" ]
-        p [] [ encodedText "No plant data is imported yet." ]
-        p [] [ encodedText "Run this command to import a Darwin Core Archive:" ]
-        pre [ _class "command" ] [ code [] [ encodedText importCommand ] ]
-        p [] [ encodedText "The default database is data/plants.db. The website reads that database and never changes it." ]
-    ]
+    layout
+        "No plant data yet"
+        None
+        ""
+        [
+            h1 [] [ encodedText "No plant data yet" ]
+            p [] [ encodedText "No plant data is imported yet." ]
+            p [] [ encodedText "Run this command to import a Darwin Core Archive:" ]
+            pre [ _class "command" ] [ code [] [ encodedText importCommand ] ]
+            p
+                []
+                [
+                    encodedText
+                        "The default database is data/plants.db. The website reads that database and never changes it."
+                ]
+        ]
 
 let brokenView () =
-    layout "Database cannot be used" None "" [
-        h1 [] [ encodedText "The database cannot be used" ]
-        p [] [ encodedText "The database file cannot be read, or it was made by a different version of fowo." ]
-        p [] [ encodedText "Import the archive again with the import command:" ]
-        pre [ _class "command" ] [ code [] [ encodedText defaultImportCommand ] ]
-        p [] [ encodedText "Then refresh this page." ]
-    ]
+    layout
+        "Database cannot be used"
+        None
+        ""
+        [
+            h1 [] [ encodedText "The database cannot be used" ]
+            p
+                []
+                [
+                    encodedText "The database file cannot be read, or it was made by a different version of fowo."
+                ]
+            p [] [ encodedText "Import the archive again with the import command:" ]
+            pre [ _class "command" ] [ code [] [ encodedText defaultImportCommand ] ]
+            p [] [ encodedText "Then refresh this page." ]
+        ]
 
 let taxonNotFoundView (dataset: DatasetInfo) =
-    layout "Taxon not found" (Some dataset) "" [
-        h1 [] [ encodedText "Taxon not found" ]
-        p [] [ encodedText "This taxon was not found in the dataset." ]
-        p [] [ a [ _href "/species" ] [ encodedText "Browse all taxa" ] ]
-    ]
+    layout
+        "Taxon not found"
+        (Some dataset)
+        ""
+        [
+            h1 [] [ encodedText "Taxon not found" ]
+            p [] [ encodedText "This taxon was not found in the dataset." ]
+            p [] [ a [ _href "/species" ] [ encodedText "Browse all taxa" ] ]
+        ]
 
 let pageNotFoundView (dataset: DatasetInfo option) =
-    layout "Page not found" dataset "" [
-        h1 [] [ encodedText "Page not found" ]
-        p [] [ encodedText "This page was not found." ]
-        p [] [ a [ _href "/" ] [ encodedText "Go to the home page" ] ]
-    ]
+    layout
+        "Page not found"
+        dataset
+        ""
+        [
+            h1 [] [ encodedText "Page not found" ]
+            p [] [ encodedText "This page was not found." ]
+            p [] [ a [ _href "/" ] [ encodedText "Go to the home page" ] ]
+        ]
 
 let css =
     """

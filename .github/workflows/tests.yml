@@ -13,4 +13,6 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - run: dotnet tool restore
+      - run: dotnet fantomas --check src tests
       - run: dotnet test Fowo.slnx
