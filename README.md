@@ -41,7 +41,7 @@ dotnet build
 dotnet test
 ```
 
-The build has no warnings. All 27 tests pass.
+The build has no warnings. All 27 tests pass. GitHub Actions runs these tests on every push to any branch.
 
 ### 2. Import the test archive
 
