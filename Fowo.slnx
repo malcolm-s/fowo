@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Fowo.Core/Fowo.Core.fsproj" />
+    <Project Path="src/Fowo.Import/Fowo.Import.fsproj" />
+    <Project Path="src/Fowo.Web/Fowo.Web.fsproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fowo.Tests/Fowo.Tests.fsproj" />
+  </Folder>
+</Solution>
