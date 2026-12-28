@@ -182,6 +182,16 @@ let getBrowseReady (db: string) (query: string) (page: int) =
     | Ready data -> data
     | other -> failwithf "Expected browse results, got %A" other
 
+let getFamiliesReady (db: string) =
+    match Read.getFamilies db with
+    | Ready data -> data
+    | other -> failwithf "Expected family list, got %A" other
+
+let getFamilyReady (db: string) (urlKey: string) =
+    match Read.getFamily db urlKey with
+    | Ready data -> data
+    | other -> failwithf "Expected family data, got %A" other
+
 let getTaxonReady (db: string) (urlKey: string) =
     match Read.getTaxon db urlKey with
     | Ready data -> data

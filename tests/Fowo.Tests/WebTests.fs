@@ -48,11 +48,13 @@ let ``Home page shows dataset details, counts and local assets only`` () =
                 "2"
                 "Common names"
                 "Browse all taxa"
+                "Browse families"
                 "UTC"
             ] do
             assertContains needle text
 
         assertContains "href=\"/species\"" html
+        assertContains "href=\"/families\"" html
         assertContains "href=\"/site.css\"" html
         assertContains "<form" html
         assertContains "action=\"/species\"" html
@@ -116,6 +118,7 @@ let ``Taxon page shows sections in order and media as a link, not an image`` () 
         assertContains "rel=\"noopener noreferrer\"" html
         assertNotContains "<img" html
         assertNotContains "src=" html
+        assertContains "href=\"/families/Fagaceae\"" html
 
         let headingIndex (name: string) =
             text.IndexOf(name, StringComparison.Ordinal)
@@ -212,6 +215,70 @@ let ``Browse and search pages show counts, keep the query, and handle no matches
         assertContains "Browse all taxa" noneText
         assertContains "href=\"/species\"" noneHtml
         Assert.Equal(0, countOccurrences "class=\"taxon-item\"" noneHtml))
+
+[<Fact>]
+let ``Family list and family pages link taxa by genus and escape imported names`` () =
+    withTempDir (fun dir ->
+        let db = loadFixture dir
+        let familiesData = getFamiliesReady db
+
+        let listHtml =
+            render (Views.familiesView familiesData.Dataset familiesData.Families)
+
+        let listText = plainText listHtml
+        assertContains "1 family in this dataset" listText
+        assertContains "Fagaceae" listText
+        assertContains "4 taxa" listText
+        assertContains "href=\"/families/Fagaceae\"" listHtml
+        checkNoExternalAssets listHtml
+
+        let familyData = getFamilyReady db "Fagaceae"
+
+        let familyHtml =
+            render (Views.familyView familyData.Dataset familyData.Family.Value)
+
+        let familyText = plainText familyHtml
+        assertContains "4 taxa in 1 genus" familyText
+        assertContains "Quercus" familyText
+        assertContains "href=\"/species/taxon-3a-1\"" familyHtml
+        assertContains "href=\"/families\"" familyHtml
+        Assert.Equal(1, countOccurrences "class=\"panel genus-panel\"" familyHtml)
+        checkNoExternalAssets familyHtml
+
+        let rows =
+            [
+                standardCoreHeader
+                coreRow "k1" "taxon:1" "Alpha plant" "" "species" "accepted" "" "<script>alert(1)</script>" "Alpha" ""
+                coreRow "k2" "taxon:2" "Beta plant" "" "species" "accepted" "" "<script>alert(1)</script>" "" ""
+            ]
+
+        let escapeArchive = writeSimpleArchive dir "family-escape.zip" rows
+        let escapeDb = Path.Combine(dir, "family-escape.db")
+        importOk escapeArchive escapeDb |> ignore
+        let escapeData = getFamiliesReady escapeDb
+        let escapeItem = escapeData.Families.Items.Head
+        let escapeHtml = render (Views.familiesView escapeData.Dataset escapeData.Families)
+        assertContains "&lt;script&gt;alert(1)&lt;/script&gt;" escapeHtml
+        assertNotContains "<script>alert(1)</script>" escapeHtml
+        checkNoExternalAssets escapeHtml
+
+        let escapePage =
+            render (Views.familyView escapeData.Dataset (getFamilyReady escapeDb escapeItem.UrlKey).Family.Value)
+
+        let escapePageText = plainText escapePage
+        assertContains "<script>alert(1)</script>" escapePageText
+        assertNotContains "<script>alert(1)</script>" escapePage
+        assertContains "No genus given" escapePageText
+        Assert.Equal(2, countOccurrences "class=\"panel genus-panel\"" escapePage)
+        checkNoExternalAssets escapePage
+
+        let notFound = render (Views.familyNotFoundView familyData.Dataset)
+        let notFoundText = plainText notFound
+        assertContains "Family not found" notFoundText
+        assertContains "Browse all families" notFoundText
+        assertContains "href=\"/families\"" notFound
+        assertContains familyData.Dataset.Title notFoundText
+        checkNoExternalAssets notFound)
 
 [<Fact>]
 let ``Paging links keep the query and show 25 results per page`` () =

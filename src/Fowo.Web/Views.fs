@@ -42,6 +42,7 @@ let private layout (pageTitle: string) (dataset: DatasetInfo option) (searchQuer
                          [
                              a [ _href "/" ] [ encodedText "Home" ]
                              a [ _href "/species" ] [ encodedText "All taxa" ]
+                             a [ _href "/families" ] [ encodedText "Families" ]
                          ]
                  | None -> div [] [])
                 (match dataset with
@@ -138,7 +139,12 @@ let homeView (dataset: DatasetInfo) =
                     stat "Families" dataset.FamiliesCount
                     stat "Common names" dataset.CommonNamesCount
                 ]
-            p [ _class "home-actions" ] [ a [ _href "/species"; _class "button" ] [ encodedText "Browse all taxa" ] ]
+            p
+                [ _class "home-actions" ]
+                [
+                    a [ _href "/species"; _class "button" ] [ encodedText "Browse all taxa" ]
+                    a [ _href "/families"; _class "button secondary" ] [ encodedText "Browse families" ]
+                ]
         ]
 
 let private browseUrl (query: string) (page: int) =
@@ -155,13 +161,43 @@ let private browseUrl (query: string) (page: int) =
     else
         "/species?" + String.Join("&", parts)
 
-let browseView (dataset: DatasetInfo) (results: BrowsePage) =
-    let countText =
-        if results.TotalCount = 1 then
-            "1 taxon"
-        else
-            sprintf "%d taxa" results.TotalCount
+let private taxonCountText (count: int) =
+    if count = 1 then "1 taxon" else sprintf "%d taxa" count
 
+let private genusCountText (count: int) =
+    if count = 1 then "1 genus" else sprintf "%d genera" count
+
+let private taxonItemView (headingTag: XmlAttribute list -> XmlNode list -> XmlNode) (item: TaxonListItem) =
+    li
+        [ _class "taxon-item" ]
+        [
+            yield
+                headingTag
+                    [ _class "taxon-item-name" ]
+                    [ a [ _href ("/species/" + item.UrlKey) ] [ encodedText item.ScientificName ] ]
+            match item.Authorship with
+            | Some authorship -> yield p [ _class "authorship" ] [ encodedText authorship ]
+            | None -> ()
+            if item.Rank.IsSome || item.Status.IsSome then
+                yield
+                    div
+                        [ _class "item-meta" ]
+                        [
+                            match item.Rank with
+                            | Some rank -> yield span [ _class "meta-item" ] [ encodedText ("Rank: " + rank) ]
+                            | None -> ()
+                            match item.Status with
+                            | Some status -> yield span [ _class "meta-item" ] [ encodedText ("Status: " + status) ]
+                            | None -> ()
+                        ]
+            match item.CommonNames with
+            | [] -> ()
+            | names ->
+                yield p [ _class "common-names-line" ] [ encodedText ("Common names: " + String.Join("; ", names)) ]
+        ]
+
+let browseView (dataset: DatasetInfo) (results: BrowsePage) =
+    let countText = taxonCountText results.TotalCount
     let heading = if results.Query = "" then "All taxa" else "Search results"
 
     let summaryText =
@@ -169,35 +205,6 @@ let browseView (dataset: DatasetInfo) (results: BrowsePage) =
             sprintf "%s in this dataset" countText
         else
             sprintf "%s match your search" countText
-
-    let resultItem (item: TaxonListItem) =
-        li
-            [ _class "taxon-item" ]
-            [
-                yield
-                    h2
-                        [ _class "taxon-item-name" ]
-                        [ a [ _href ("/species/" + item.UrlKey) ] [ encodedText item.ScientificName ] ]
-                match item.Authorship with
-                | Some authorship -> yield p [ _class "authorship" ] [ encodedText authorship ]
-                | None -> ()
-                if item.Rank.IsSome || item.Status.IsSome then
-                    yield
-                        div
-                            [ _class "item-meta" ]
-                            [
-                                match item.Rank with
-                                | Some rank -> yield span [ _class "meta-item" ] [ encodedText ("Rank: " + rank) ]
-                                | None -> ()
-                                match item.Status with
-                                | Some status -> yield span [ _class "meta-item" ] [ encodedText ("Status: " + status) ]
-                                | None -> ()
-                            ]
-                match item.CommonNames with
-                | [] -> ()
-                | names ->
-                    yield p [ _class "common-names-line" ] [ encodedText ("Common names: " + String.Join("; ", names)) ]
-            ]
 
     let pager =
         if results.TotalPages > 1 then
@@ -232,7 +239,9 @@ let browseView (dataset: DatasetInfo) (results: BrowsePage) =
                     ]
             ]
         else
-            [ ul [ _class "taxon-list" ] [ for item in results.Items -> resultItem item ] ]
+            [
+                ul [ _class "taxon-list" ] [ for item in results.Items -> taxonItemView h2 item ]
+            ]
             @ pager
 
     layout
@@ -245,6 +254,77 @@ let browseView (dataset: DatasetInfo) (results: BrowsePage) =
             p [ _class "result-count" ] [ encodedText summaryText ]
          ]
          @ body)
+
+let familiesView (dataset: DatasetInfo) (families: FamilyListPage) =
+    let countText =
+        if families.TotalCount = 1 then
+            "1 family in this dataset"
+        else
+            sprintf "%d families in this dataset" families.TotalCount
+
+    let body =
+        if families.Items.IsEmpty then
+            [
+                div [ _class "empty-state" ] [ p [] [ encodedText "No families in this dataset." ] ]
+            ]
+        else
+            [
+                ul
+                    [ _class "family-list" ]
+                    [
+                        for family in families.Items ->
+                            li
+                                [ _class "family-item" ]
+                                [
+                                    h2
+                                        [ _class "family-item-name" ]
+                                        [ a [ _href ("/families/" + family.UrlKey) ] [ encodedText family.Name ] ]
+                                    p [ _class "family-count" ] [ encodedText (taxonCountText family.TaxonCount) ]
+                                ]
+                    ]
+            ]
+
+    layout
+        "Families"
+        (Some dataset)
+        ""
+        ([
+            p [ _class "eyebrow" ] [ encodedText "Taxa" ]
+            h1 [] [ encodedText "Families" ]
+            p [ _class "result-count" ] [ encodedText countText ]
+         ]
+         @ body)
+
+let familyView (dataset: DatasetInfo) (family: FamilyPage) =
+    let summaryText =
+        sprintf "%s in %s" (taxonCountText family.TaxonCount) (genusCountText family.Genera.Length)
+
+    let genusSections =
+        [
+            for group in family.Genera ->
+                let heading =
+                    match group.Genus with
+                    | Some genus -> genus
+                    | None -> "No genus given"
+
+                section
+                    [ _class "panel genus-panel" ]
+                    [
+                        h2 [] [ encodedText heading ]
+                        ul [ _class "taxon-list" ] [ for item in group.Taxa -> taxonItemView h3 item ]
+                    ]
+        ]
+
+    layout
+        family.Name
+        (Some dataset)
+        ""
+        ([
+            p [ _class "eyebrow" ] [ a [ _href "/families" ] [ encodedText "Families" ] ]
+            h1 [] [ encodedText family.Name ]
+            p [ _class "result-count" ] [ encodedText summaryText ]
+         ]
+         @ genusSections)
 
 let private valueNode (linkUrls: bool) (value: string) : XmlNode =
     if linkUrls then
@@ -392,12 +472,15 @@ let taxonView (dataset: DatasetInfo) (taxon: TaxonPage) =
                             [ _class "facts" ]
                             [
                                 for (label, value) in taxon.Classification ->
+                                    let valueNode =
+                                        match taxon.Family with
+                                        | Some family when label = "Family" && family.Name = value ->
+                                            a [ _href ("/families/" + family.UrlKey) ] [ encodedText value ]
+                                        | _ -> encodedText value
+
                                     div
                                         [ _class "fact" ]
-                                        [
-                                            dt [] [ encodedText label ]
-                                            dd [ _class "fact-value" ] [ encodedText value ]
-                                        ]
+                                        [ dt [] [ encodedText label ]; dd [ _class "fact-value" ] [ valueNode ] ]
                             ]
                     ]
             ]
@@ -542,6 +625,17 @@ let brokenView () =
             p [] [ encodedText "Import the archive again with the import command:" ]
             pre [ _class "command" ] [ code [] [ encodedText defaultImportCommand ] ]
             p [] [ encodedText "Then refresh this page." ]
+        ]
+
+let familyNotFoundView (dataset: DatasetInfo) =
+    layout
+        "Family not found"
+        (Some dataset)
+        ""
+        [
+            h1 [] [ encodedText "Family not found" ]
+            p [] [ encodedText "This family was not found in the dataset." ]
+            p [] [ a [ _href "/families" ] [ encodedText "Browse all families" ] ]
         ]
 
 let taxonNotFoundView (dataset: DatasetInfo) =
@@ -738,6 +832,9 @@ p { margin: 0 0 0.75rem; }
     font-weight: 600;
 }
 .button:hover { background: var(--accent-dark); color: #fff; }
+.button.secondary { background: var(--card); color: var(--accent); border: 1px solid var(--accent); }
+.button.secondary:hover { background: var(--soft); color: var(--accent-dark); }
+.home-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .result-count { color: var(--muted); margin-bottom: 1rem; }
 .taxon-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 .taxon-item {
@@ -752,6 +849,32 @@ p { margin: 0 0 0.75rem; }
 .taxon-item-name a:hover { text-decoration: underline; }
 .taxon-item .authorship { margin-bottom: 0.35rem; }
 .common-names-line { color: var(--muted); margin: 0.35rem 0 0; overflow-wrap: anywhere; }
+.family-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.65rem; }
+.family-item {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 0.8rem 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    min-width: 0;
+}
+.family-item-name { font-size: 1.1rem; margin: 0; }
+.family-item-name a { text-decoration: none; }
+.family-item-name a:hover { text-decoration: underline; }
+.family-count { color: var(--muted); margin: 0; }
+.genus-panel .taxon-list { gap: 0; }
+.genus-panel .taxon-item {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: 0.65rem 0;
+    background: transparent;
+}
+.genus-panel .taxon-item:last-child { padding-bottom: 0; }
 .pager {
     display: flex;
     flex-wrap: wrap;

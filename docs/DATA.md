@@ -172,7 +172,7 @@ The website opens the database read-only. It never creates tables or changes row
 ## 7. Deliberate limits
 
 - No name reconciliation. The tool shows the archive's names as given and never decides which name is correct.
-- No taxonomy tree in the first release. Classification fields are shown, but parent IDs are only kept as facts.
+- No taxonomy tree. Classification fields are shown, and family pages group taxa by the stored `family` and `genus` values. Parent IDs are only kept as facts.
 - No fetching of remote data, images, metadata, or vocabularies.
 - Encodings other than UTF-8, UTF-16, US-ASCII, and ISO-8859-1 are rejected. Line endings other than LF, CRLF, and CR are rejected.
 - No occurrence-core import in the first release. An Occurrence row type is allowed only as an extension under a taxon core.

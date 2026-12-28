@@ -1,6 +1,6 @@
 # Project plan
 
-Status: first release built and checked, 20 December 2026.
+Status: first release built and checked, 20 December 2026. Family browsing added, 28 December 2026.
 
 ## 1. Goal
 
@@ -166,6 +166,18 @@ Exit checks:
 
 Result on 20 December 2026: the archive imported in 1.6 seconds into an 8.0 MB database, with 5,402 taxa, 1,216 linked synonyms, 198 families, 14,436 extension rows, and 8 skipped-row warnings. Spot checks passed. The README records the results and the two fixes found during the check.
 
+### M5. Browse by family (done)
+
+Work: add a family list, a family page grouped by genus, family links from taxon pages, navigation links, tests, and document updates.
+
+Exit checks:
+
+- F5 acceptance checks pass.
+- The README records the test archive pages and the real archive checks.
+- `dotnet build`, `dotnet fantomas --check src tests`, `dotnet fsharplint lint --lint-config fsharplint.json Fowo.slnx`, and `dotnet test` pass.
+
+Result on 28 December 2026: family browsing works on the test archive and on the Guinea archive. The site shows 198 families, and `/families/ACANTHACEAE` shows 122 taxa in 42 genera. All 30 tests pass.
+
 ## 7. How we will review the work
 
 You do not need to read F# code. The documents are the contract:
@@ -199,7 +211,7 @@ If behavior must change, I update the documents with the change. A feature is ma
 These items are not planned in detail yet:
 
 - Occurrence-core archives and species pages built from observations.
-- Browsing by family or a taxonomic tree.
+- A full taxonomic tree. Family browsing is now in F5.
 - Distribution maps or embedded images.
 - More than one dataset in a database.
 - A browser import form or an API.

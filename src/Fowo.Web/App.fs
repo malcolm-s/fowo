@@ -81,6 +81,27 @@ let browseHandler: HttpHandler =
             page 500 (Views.brokenView ()) next ctx
         | Ready data -> page 200 (Views.browseView data.Dataset data.Results) next ctx
 
+let familiesHandler: HttpHandler =
+    fun next ctx ->
+        match Read.getFamilies (resolveDatabasePath ()) with
+        | NoData -> page 200 (Views.setupView (setupCommand ())) next ctx
+        | Broken detail ->
+            logBroken ctx detail
+            page 500 (Views.brokenView ()) next ctx
+        | Ready data -> page 200 (Views.familiesView data.Dataset data.Families) next ctx
+
+let private familyHandler (key: string) : HttpHandler =
+    fun next ctx ->
+        match Read.getFamily (resolveDatabasePath ()) key with
+        | NoData -> page 200 (Views.setupView (setupCommand ())) next ctx
+        | Broken detail ->
+            logBroken ctx detail
+            page 500 (Views.brokenView ()) next ctx
+        | Ready data ->
+            match data.Family with
+            | Some family -> page 200 (Views.familyView data.Dataset family) next ctx
+            | None -> page 404 (Views.familyNotFoundView data.Dataset) next ctx
+
 let private taxonHandler (key: string) : HttpHandler =
     fun next ctx ->
         match Read.getTaxon (resolveDatabasePath ()) key with
@@ -119,6 +140,8 @@ let webApp: HttpHandler =
                     [
                         route "/" >=> homeHandler
                         route "/site.css" >=> cssHandler
+                        route "/families" >=> familiesHandler
+                        routef "/families/%s" familyHandler
                         route "/species" >=> browseHandler
                         routef "/species/%s" taxonHandler
                     ]

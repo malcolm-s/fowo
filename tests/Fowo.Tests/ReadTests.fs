@@ -46,6 +46,98 @@ let private importGenerated (dir: string) (name: string) (rows: string list list
     db
 
 [<Fact>]
+let ``Fixture family list shows Fagaceae with four taxa`` () =
+    withTempDir (fun dir ->
+        let db = loadFixture dir
+        let families = (getFamiliesReady db).Families
+        Assert.Equal(1, families.TotalCount)
+        let item = families.Items.Head
+        Assert.Equal("Fagaceae", item.Name)
+        Assert.Equal("Fagaceae", item.UrlKey)
+        Assert.Equal(4, item.TaxonCount)
+
+        let family = (getFamilyReady db "Fagaceae").Family.Value
+        Assert.Equal(4, family.TaxonCount)
+        Assert.Equal(1, family.Genera.Length)
+
+        let quercus = family.Genera.Head
+        Assert.Equal<Option<string>>(Some "Quercus", quercus.Genus)
+        Assert.Equal(4, quercus.Taxa.Length)
+        Assert.Equal("Quercus castaneifolia", quercus.Taxa.Head.ScientificName)
+
+        let robur = (getTaxonReady db "taxon-3a-1").Taxon.Value
+
+        Assert.Equal<FamilyRef option>(
+            Some
+                {
+                    Name = "Fagaceae"
+                    UrlKey = "Fagaceae"
+                },
+            robur.Family
+        )
+
+        Assert.True((getFamilyReady db "not-a-family").Family.IsNone))
+
+[<Fact>]
+let ``Family list and pages group taxa by genus and skip empty family values`` () =
+    withTempDir (fun dir ->
+        let rows =
+            [
+                standardCoreHeader
+                coreRow "k1" "taxon:1" "Beta beta" "" "species" "accepted" "" "Betaaceae" "Beta" ""
+                coreRow "k2" "taxon:2" "Beta alpha" "" "species" "accepted" "" "Betaaceae" "Beta" ""
+                coreRow "k3" "taxon:3" "Gamma one" "" "species" "accepted" "" "Betaaceae" "Gamma" ""
+                coreRow "k4" "taxon:4" "No genus plant" "" "species" "accepted" "" "Betaaceae" "" ""
+                coreRow "k5" "taxon:5" "Aster one" "" "species" "accepted" "" "Asteraceae" "Aster" ""
+                coreRow "k6" "taxon:6" "Loose plant" "" "species" "accepted" "" "" "Loose" ""
+                coreRow "k7" "taxon:7" "Cafe plant" "" "species" "accepted" "" "Caféaceae" "Café" ""
+            ]
+
+        let db = importGenerated dir "families.zip" rows
+        let listed = (getFamiliesReady db).Families
+        Assert.Equal(3, listed.TotalCount)
+
+        Assert.Equal<string list>(
+            [ "Asteraceae"; "Betaaceae"; "Caféaceae" ],
+            listed.Items |> List.map (fun f -> f.Name)
+        )
+
+        Assert.Equal<int list>([ 1; 4; 1 ], listed.Items |> List.map (fun f -> f.TaxonCount))
+        let cafe = listed.Items |> List.find (fun f -> f.Name = "Caféaceae")
+        Assert.Equal("Caf-e9-aceae", cafe.UrlKey)
+        let beta = (getFamilyReady db "Betaaceae").Family.Value
+        Assert.Equal("Betaaceae", beta.Name)
+        Assert.Equal(4, beta.TaxonCount)
+        Assert.Equal<int list>([ 2; 1; 1 ], beta.Genera |> List.map (fun g -> g.Taxa.Length))
+        Assert.Equal<Option<string>>(Some "Beta", beta.Genera.[0].Genus)
+
+        Assert.Equal<string list>(
+            [ "Beta alpha"; "Beta beta" ],
+            beta.Genera.[0].Taxa |> List.map (fun t -> t.ScientificName)
+        )
+
+        Assert.Equal<Option<string>>(Some "Gamma", beta.Genera.[1].Genus)
+        Assert.Equal<Option<string>>(None, beta.Genera.[2].Genus)
+        Assert.Equal("No genus plant", beta.Genera.[2].Taxa.Head.ScientificName)
+        Assert.True((getFamilyReady db "Nope").Family.IsNone)
+        let cafePage = (getFamilyReady db cafe.UrlKey).Family.Value
+        Assert.Equal<string list>([ "Café" ], cafePage.Genera |> List.map (fun g -> g.Genus.Value))
+
+        let t1 = (getTaxonReady db "taxon-3a-1").Taxon.Value
+
+        Assert.Equal<FamilyRef option>(
+            Some
+                {
+                    Name = "Betaaceae"
+                    UrlKey = "Betaaceae"
+                },
+            t1.Family
+        )
+
+        let t6 = (getTaxonReady db "taxon-3a-6").Taxon.Value
+        Assert.Equal<FamilyRef option>(None, t6.Family))
+
+[<Fact>]
 let ``Search matches scientific and common names, ignores case and accents, and treats wildcards literally`` () =
     withTempDir (fun dir ->
         let rows =

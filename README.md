@@ -8,9 +8,9 @@ The website reads the database only. It never reads the ZIP file and never chang
 
 ## Status
 
-First release built and checked on 20 December 2026. It supports archives with a **taxon core**: one row per taxon. Archives with an **occurrence core**: one row per observation, are rejected with a clear message. Occurrence-core support stays in later work.
+First release built and checked on 20 December 2026. Family browsing was added on 28 December 2026. The site supports archives with a **taxon core**: one row per taxon. Archives with an **occurrence core**: one row per observation, are rejected with a clear message. Occurrence-core support stays in later work.
 
-The automated checks pass: 27 tests cover import, rejected archives, rollback, concurrency, search, paging, section limits, escaping, and HTML output.
+The automated checks pass: 30 tests cover import, rejected archives, rollback, concurrency, search, paging, family browsing, section limits, escaping, and HTML output.
 
 ## Requirements
 
@@ -96,6 +96,10 @@ With the test archive loaded, check these pages:
 - `/species/taxon-3a-1`: *Quercus robur* with Classification, Common names, Description, Distribution, References, and Media links. The media item is a link, not an embedded image.
 - `/species/taxon-3a-2`: *Quercus pedunculiflora* with a notice that links to *Quercus robur*.
 - `/species/taxon-3a-4`: *Quercus castaneifolia* with a notice that names `taxon:missing` and says it is not in this dataset.
+- `/families`: the family Fagaceae, with 4 taxa.
+- `/families/Fagaceae`: Fagaceae with "4 taxa in 1 genus", the genus Quercus, and links to the four taxa.
+- On `/species/taxon-3a-1`, the Family value Fagaceae links to `/families/Fagaceae`.
+- `/families/nope`: a 404 family page with a link to browse all families.
 - `/species/nope`: a 404 page with the search form and a browse link.
 
 Other states:
@@ -134,6 +138,9 @@ Checks on the running site:
 - `/species/179117` (*Acalypha marginata*): accepted species with no Distribution or Occurrence sections. It shows Classification and the extra core fields under Taxon.
 - `/species?q=aubrev` finds 39 taxa, including names with "Aubrév." (search ignores accents).
 - `/species?q=Synsepalum` finds 5 accepted taxa.
+- `/families` shows 198 families.
+- `/families/ACANTHACEAE` shows "122 taxa in 42 genera", with genus groups and links to the taxa.
+- On `/species/37842` (*Acanthus guineensis*), the Family value links to `/families/ACANTHACEAE`.
 
 The real archive uses tab-separated files with no quote character, an Occurrence extension under a taxon core, and metadata referenced from `meta.xml`. The check led to two fixes: show the creator's organization with the individual name, and keep punctuation attached in rights text. Both fixes have automated tests.
 
@@ -144,4 +151,5 @@ The real archive uses tab-separated files with no quote character, an Occurrence
 - Imports run from the command line. There is no browser import form.
 - Supported archive encodings are UTF-8, UTF-16, US-ASCII, and ISO-8859-1. Supported line endings are LF, CRLF, and CR. Other settings are rejected with a clear message.
 - The site shows the archive's names as given. It does not reconcile names or decide which name is correct.
+- Family pages show all taxa for the family on one page. There is no paging on family pages yet.
 - No maps, embedded images, taxonomy tree, JSON API, or hosting setup in this release.

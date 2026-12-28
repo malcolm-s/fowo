@@ -58,6 +58,47 @@ type BrowseData =
         Results: BrowsePage
     }
 
+type FamilyRef = { Name: string; UrlKey: string }
+
+type FamilyListItem =
+    {
+        Name: string
+        UrlKey: string
+        TaxonCount: int
+    }
+
+type FamilyListPage =
+    {
+        Items: FamilyListItem list
+        TotalCount: int
+    }
+
+type FamilyListData =
+    {
+        Dataset: DatasetInfo
+        Families: FamilyListPage
+    }
+
+type GenusGroup =
+    {
+        Genus: string option
+        Taxa: TaxonListItem list
+    }
+
+type FamilyPage =
+    {
+        Name: string
+        UrlKey: string
+        TaxonCount: int
+        Genera: GenusGroup list
+    }
+
+type FamilyData =
+    {
+        Dataset: DatasetInfo
+        Family: FamilyPage option
+    }
+
 type AcceptedNotice =
     | NoAcceptedNotice
     | AcceptedLink of name: string * urlKey: string
@@ -87,6 +128,7 @@ type TaxonPage =
         Rank: string option
         Status: string option
         AcceptedNotice: AcceptedNotice
+        Family: FamilyRef option
         Classification: (string * string) list
         CommonNames: CommonNameEntry list
         CommonNamesTotal: int

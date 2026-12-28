@@ -148,6 +148,34 @@ module Read =
 
         result |> Seq.toList
 
+    let private taxonListItem
+        (conn: SqliteConnection)
+        (
+            id: int64,
+            urlKey: string,
+            scientificName: string,
+            authorship: string option,
+            rank: string option,
+            status: string option
+        ) : TaxonListItem =
+        let commonNames =
+            commonNameEntries conn id
+            |> Seq.map (fun entry -> entry.Name)
+            |> uniqueCommonNames 2
+
+        {
+            UrlKey = urlKey
+            ScientificName = scientificName
+            Authorship = authorship
+            Rank = rank
+            Status = status
+            CommonNames = commonNames
+        }
+
+    let private compareFolded (a: string) (b: string) =
+        let c = String.Compare(Text.fold a, Text.fold b, StringComparison.Ordinal)
+        if c <> 0 then c else String.CompareOrdinal(a, b)
+
     /// Browse or search taxa. An empty query lists all taxa.
     let getBrowse (dbPath: string) (query: string) (requestedPage: int) : PageData<BrowseData> =
         withDb dbPath (fun conn ->
@@ -208,23 +236,7 @@ module Read =
                          optString (reader.GetValue(5)))
                     )
 
-            let items =
-                baseRows
-                |> Seq.map (fun (id, urlKey, scientificName, authorship, rank, status) ->
-                    let commonNames =
-                        commonNameEntries conn id
-                        |> Seq.map (fun entry -> entry.Name)
-                        |> uniqueCommonNames 2
-
-                    {
-                        UrlKey = urlKey
-                        ScientificName = scientificName
-                        Authorship = authorship
-                        Rank = rank
-                        Status = status
-                        CommonNames = commonNames
-                    })
-                |> Seq.toList
+            let items = baseRows |> Seq.map (taxonListItem conn) |> Seq.toList
 
             {
                 Dataset = dataset
@@ -237,6 +249,107 @@ module Read =
                         Items = items
                     }
             })
+
+    let private loadFamilyList (conn: SqliteConnection) : FamilyListItem list =
+        let rows = ResizeArray<string * int>()
+        use cmd = conn.CreateCommand()
+
+        cmd.CommandText <- "SELECT family, COUNT(*) FROM taxa WHERE family IS NOT NULL AND family <> '' GROUP BY family"
+
+        use reader = cmd.ExecuteReader()
+
+        while reader.Read() do
+            rows.Add((reader.GetString(0), int (reader.GetInt64(1))))
+
+        rows
+        |> Seq.map (fun (name, count) ->
+            {
+                Name = name
+                UrlKey = Text.urlKey name
+                TaxonCount = count
+            })
+        |> Seq.sortWith (fun a b -> compareFolded a.Name b.Name)
+        |> Seq.toList
+
+    /// The families list, with taxon counts.
+    let getFamilies (dbPath: string) : PageData<FamilyListData> =
+        withDb dbPath (fun conn ->
+            let dataset = readDatasetInfo conn
+            let families = loadFamilyList conn
+
+            {
+                Dataset = dataset
+                Families =
+                    {
+                        Items = families
+                        TotalCount = families.Length
+                    }
+            })
+
+    let private loadFamilyPage (conn: SqliteConnection) (family: FamilyListItem) : FamilyPage =
+        let rows =
+            ResizeArray<int64 * string * string * string option * string option * string option * string option>()
+
+        use cmd = conn.CreateCommand()
+
+        cmd.CommandText <-
+            """
+            SELECT id, url_key, scientific_name, authorship, taxon_rank, taxon_status, genus
+            FROM taxa WHERE family = @family ORDER BY name_folded, page_key
+            """
+
+        cmd.Parameters.AddWithValue("@family", box family.Name) |> ignore
+        use reader = cmd.ExecuteReader()
+
+        while reader.Read() do
+            rows.Add(
+                (reader.GetInt64(0),
+                 reader.GetString(1),
+                 reader.GetString(2),
+                 optString (reader.GetValue(3)),
+                 optString (reader.GetValue(4)),
+                 optString (reader.GetValue(5)),
+                 optString (reader.GetValue(6)))
+            )
+
+        let genera =
+            rows
+            |> Seq.groupBy (fun (_, _, _, _, _, _, genus) -> genus)
+            |> Seq.map (fun (genus, groupRows) ->
+                {
+                    Genus = genus
+                    Taxa =
+                        groupRows
+                        |> Seq.map (fun (id, urlKey, scientificName, authorship, rank, status, _) ->
+                            taxonListItem conn (id, urlKey, scientificName, authorship, rank, status))
+                        |> Seq.toList
+                })
+            |> Seq.sortWith (fun a b ->
+                match a.Genus, b.Genus with
+                | None, None -> 0
+                | None, _ -> 1
+                | _, None -> -1
+                | Some ga, Some gb -> compareFolded ga gb)
+            |> Seq.toList
+
+        {
+            Name = family.Name
+            UrlKey = family.UrlKey
+            TaxonCount = rows.Count
+            Genera = genera
+        }
+
+    /// One family page grouped by genus, or None when the family key is unknown.
+    let getFamily (dbPath: string) (urlKey: string) : PageData<FamilyData> =
+        withDb dbPath (fun conn ->
+            let dataset = readDatasetInfo conn
+
+            let family =
+                loadFamilyList conn
+                |> List.tryFind (fun item -> item.UrlKey = urlKey)
+                |> Option.map (loadFamilyPage conn)
+
+            { Dataset = dataset; Family = family })
 
     let private findTaxonByPageKey (conn: SqliteConnection) (pageKey: string) =
         use cmd = conn.CreateCommand()
@@ -373,6 +486,14 @@ module Read =
                 ]
                 |> List.choose (fun (label, value) -> value |> Option.map (fun v -> label, v))
 
+            let familyRef =
+                family
+                |> Option.map (fun name ->
+                    {
+                        Name = name
+                        UrlKey = Text.urlKey name
+                    })
+
             let commonEntries = commonNameEntries conn taxonId
             let commonTotal = commonEntries.Count
             let commonShown = commonEntries |> Seq.truncate sectionLimit |> Seq.toList
@@ -422,6 +543,7 @@ module Read =
                     Rank = rank
                     Status = status
                     AcceptedNotice = acceptedNotice
+                    Family = familyRef
                     Classification = classification
                     CommonNames = commonShown
                     CommonNamesTotal = commonTotal

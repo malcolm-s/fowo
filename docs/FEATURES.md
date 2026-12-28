@@ -1,8 +1,8 @@
 # Feature outlines
 
-Status: first release built and checked, 20 December 2026. F1 to F4 are Done.
+Status: first release built and checked, 20 December 2026. Family browsing added, 28 December 2026. F1 to F5 are Done.
 
-These outlines are the review contract for fowo. Each feature says what a person can do and how we can check it without reading code. A feature is marked Done only when its acceptance checks pass. The automated checks run with `dotnet test` (27 tests).
+These outlines are the review contract for fowo. Each feature says what a person can do and how we can check it without reading code. A feature is marked Done only when its acceptance checks pass. The automated checks run with `dotnet test` (30 tests).
 
 A taxon (plural: taxa) is a named group at any rank: a species, a genus, a family, and so on. Each taxon in the database has its own page.
 
@@ -12,6 +12,7 @@ A taxon (plural: taxa) is a named group at any rank: a species, a genus, a famil
 | F2 | Start the site and see the dataset | First | Done |
 | F3 | Browse and search taxa | First | Done |
 | F4 | View a taxon page | First | Done |
+| F5 | Browse by family | Next | Done |
 | L1 | Import occurrence-core archives | Later | Not designed |
 
 ## F1. Import a Darwin Core Archive
@@ -98,7 +99,7 @@ When a dataset is loaded, the home page shows:
 - The dataset title, creators, publication date, and rights statement when the archive gives them.
 - The source archive file name and the import time in UTC.
 - Three counts: Taxa, Families, and Common names. Families counts distinct non-empty family values. Common names follows the F1 definition.
-- A link to browse all taxa. F3 adds the search form.
+- Links to browse all taxa and browse families. F3 adds the search form.
 
 Every page footer also shows the dataset title and import time.
 
@@ -177,7 +178,7 @@ Every page footer also shows the dataset title and import time.
 
 Sections appear in this order, and only when they contain data:
 
-1. **Classification.** One row for each present field: kingdom, phylum, class, order, family, genus. Missing ranks are left out, not shown as blanks.
+1. **Classification.** One row for each present field: kingdom, phylum, class, order, family, genus. Missing ranks are left out, not shown as blanks. F5 makes the family value a link to its family page.
 2. **Common names.** The core common name and names from VernacularName extension rows. Show language and country when the row has them.
 3. **Description.** One block per Description row. Show the description text with its line breaks, plus the other fields in that row, such as type and language.
 4. **Distribution.** One block per Distribution row. Show the non-empty fields as label and value pairs.
@@ -217,6 +218,39 @@ These rules apply to every page:
 - Pages work without JavaScript.
 - A missing optional value hides its field or section. The page never shows "null", "None", or an empty box.
 - Error pages contain no stack trace, SQL, or server file path.
+
+## F5. Browse by family
+
+**Goal.** A visitor can browse a list of families and see all taxa in one family, grouped by genus.
+
+### Routes
+
+- `/families` lists all families.
+- `/families/{key}` shows one family grouped by genus.
+
+### Behavior
+
+- The header navigation and the home page link to the family list.
+- The family list includes one row for each distinct non-empty family value. It leaves out taxa with no family. Families are sorted by name, ignoring case and accents. Each row shows the family name and its taxon count.
+- The family key uses the same URL-safe encoding as a taxon page key, applied to the family name. For example, `Fagaceae` uses `/families/Fagaceae`.
+- A family page shows the family name, its taxon count, and its genus count.
+- Taxa are grouped by their exact genus value. Groups are sorted by genus name, ignoring case and accents. Within a genus, taxa are sorted by scientific name, ignoring case and accents. Ties sort by page key.
+- Taxa with no genus value appear in one group at the end, under the heading "No genus given".
+- Each taxon item shows the same details as a browse result: name, authorship, rank and status when present, and up to two common names.
+- On a taxon page, the Family value in Classification links to the family page when the taxon has a family.
+- An unknown family key gives an HTTP 404 page that says the family was not found and offers a link to all families.
+- A family page shows all taxa in the family on one page. It uses no JavaScript and works without it.
+
+### Acceptance checks
+
+1. With the test archive loaded, `/families` shows "1 family in this dataset", Fagaceae, and "4 taxa". The family name links to `/families/Fagaceae`.
+2. `/families/Fagaceae` shows "4 taxa in 1 genus" and a Quercus group with the four test taxa in name order. Each taxon links to its page.
+3. On `/species/taxon-3a-1`, the Family value Fagaceae links to `/families/Fagaceae`.
+4. An automated test with three families and several genera shows the family list without empty family values. It shows groups in name order, taxa in name order inside each group, and the missing-genus group last.
+5. Automated tests show a safe URL key for an accented family name, and escaped text with no script for a family name that has HTML characters.
+6. A family page with no genus values shows the heading "No genus given".
+7. An unknown family key gives a 404 page with a link to `/families`.
+8. Family pages reference only local assets and load no external scripts, stylesheets, fonts, or images.
 
 ## L1. Import occurrence-core archives (later)
 
